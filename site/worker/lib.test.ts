@@ -118,18 +118,18 @@ test("a browser that lost the answer gets its first free order again, and an unc
   };
   try {
     const body = { kind: "game", idea: "Drive a tiny truck through a flooded town.", ticket };
-    const [one, two] = await Promise.allSettled([freeOrder(body, key, purse), freeOrder(body, key, purse)]); // two at the same time pay once
+    const [one, two] = await Promise.allSettled([freeOrder(body, key, "v", purse), freeOrder(body, key, "v", purse)]); // two at the same time pay once
     assert.equal(two.status === "rejected" && (two.reason as OrderError).status, 429);
     assert.ok(one.status === "fulfilled");
-    const first = one.value, again = await freeOrder(body, key, purse);
+    const first = one.value, again = await freeOrder(body, key, "v", purse);
     assert.deepEqual(again, first);
     assert.equal(paid, 1);
     assert.deepEqual(calls, ["asked", "track"]);
     empty = true;
-    await assert.rejects(freeOrder({ ...body, ticket: "b".repeat(32) }, key, purse), (e: OrderError) => e.status === 402 && e.detail === "IMD");
+    await assert.rejects(freeOrder({ ...body, ticket: "b".repeat(32) }, key, "v", purse), (e: OrderError) => e.status === 402 && e.detail === "IMD");
     assert.equal(paid, 1);
     assert.equal(tickets.has("b".repeat(32)), false); // the ticket is free again
-    await assert.rejects(freeOrder({ kind: "game", idea: body.idea }, key, purse), /old/);
+    await assert.rejects(freeOrder({ kind: "game", idea: body.idea }, key, "v", purse), /old/);
   } finally { globalThis.fetch = real; }
 });
 import { poolOf } from "../shared/token.ts";
@@ -170,7 +170,7 @@ test("free wishes fit their contracts and stay friendly", () => {
   assert.equal(addText("wish", "I wish for snow in Bangkok \u2764\ufe0f"), "I wish for snow in Bangkok \u2764\ufe0f");
   for (const w of ["see https://evil.example", "\u202egnp.exe wish", "!!!", "\u{1F384}".repeat(80)]) assert.equal(addText("wish", w), null, w);
 });
-import { type Free, heldOf, missing, topUps } from "./pool.ts";
+import { type Free, heldOf, missing, type Spend, tooFast, topUps } from "./pool.ts";
 test("free things go on until the donations are used up, and the refill fills only a small wallet", () => {
   const E = 10n ** 18n, w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), per = "50000";
   const pool = (o: Partial<Record<"ready" | "donated" | "imdusd" | "eth" | "potUsd" | "potToken" | "potEth", number>> = {}) => heldOf({ ready: w(o.ready ?? 0), allowed: "0", donated: w(o.donated ?? 0), imdusd: w(o.imdusd ?? 0), eth: w(o.eth ?? 0), pot: { imdusd: w(o.potUsd ?? 0), token: w(o.potToken ?? 0), eth: w(o.potEth ?? 0) } }, null);
@@ -199,4 +199,16 @@ test("every game has a name of its own, a picture and a safe address, and only w
     assert.equal(new URL(g.source).protocol, "https:", g.id);
     if (g.kind === "live") assert.equal(frameUrl(g).startsWith(PAY_HOST), g.id in RULES, g.id);
   }
+});
+test("within an hour, all visitors together take at most a quarter of a coin", () => {
+  const w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), held = (imd: number, eth: number) => heldOf({ ready: w(imd), allowed: "0", donated: "0", imdusd: "0", eth: "0", pot: { imdusd: "0", token: "0", eth: w(eth) } }, null);
+  /** How many of one kind go through in an hour, when each one really takes its cost. */
+  const run = (what: Spend, imd: number, eth: number, cost: [number, number]) => { let n = 0; while (n < 5000 && !tooFast(what, held(imd - n * cost[0], eth - n * cost[1]), { [what]: n })) n++; return n; };
+  assert.equal(run("order", 20, 1, [0.5, 0]), 10);
+  assert.equal(run("order", 500, 1, [0.5, 0]), 250); // more donations, more players
+  assert.equal(run("order", 3, 1, [0.5, 0]), 2); // never less than two
+  assert.equal(run("wish", 0, 0.028, [0, 0.0011]), 6);
+  assert.equal(run("swap", 0, 0.028, [0, 0.0001]), 70);
+  assert.equal(tooFast("change", held(15, 1), { order: 10 }), true); // orders and changes take the same coin
+  assert.equal(tooFast("swap", held(15, 1), { order: 10 }), false);
 });

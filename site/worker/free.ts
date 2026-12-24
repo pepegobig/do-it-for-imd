@@ -12,12 +12,12 @@ export interface Purse {
   claim(ticket: string): Promise<{ id: string; token: string } | "busy" | "yours">;
   remember(ticket: string, id: string, token: string): Promise<boolean>; // false: another request was faster
   drop(ticket: string): Promise<void>;
-  cannotPay(): Promise<{ problem: string; status: number; coin?: string } | null>;
+  cannotPay(ticket: string, visitor: string): Promise<{ problem: string; status: number; coin?: string } | null>;
   track(id: string, token: string, free: boolean): Promise<void>;
   untrack(id: string, token: string): Promise<void>;
 }
 
-export async function freeOrder(body: Record<string, unknown>, key: string | undefined, purse: Purse) {
+export async function freeOrder(body: Record<string, unknown>, key: string | undefined, visitor: string, purse: Purse) {
   if (!key || !/^0x[0-9a-f]{64}$/.test(key)) throw new OrderError("Free orders are closed right now. You can still pay with your own wallet.");
   // A browser that lost our answer asks again with the same ticket and gets its order, not a second one.
   if (typeof body.ticket !== "string" || !/^[0-9a-f]{32}$/.test(body.ticket)) throw new OrderError("This page is old. Please refresh it and try again.");
@@ -26,7 +26,7 @@ export async function freeOrder(body: Record<string, unknown>, key: string | und
   if (claim !== "yours") return claim;
   let offer: Offer, signed: Awaited<ReturnType<typeof signOrder>>;
   try {
-    const no = await purse.cannotPay();
+    const no = await purse.cannotPay(ticket, visitor);
     if (no) throw new OrderError(no.problem, no.coin, no.status);
     offer = await openOrder(body);
     if (offer.accepted.payTo.toLowerCase() !== IMD_PAY_TO || offer.accepted.amount !== PRICE.toString()) throw new OrderError("IMD changed its price or address, so free orders are closed for now.", offer.accepted);

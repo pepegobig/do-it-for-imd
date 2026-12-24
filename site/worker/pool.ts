@@ -56,6 +56,24 @@ export function missing(what: Free, held: Held, per: string | null): { coin: Coi
   const worst = gone.find((n) => !n.soon) ?? gone[0];
   return !worst ? null : worst.soon && held.stuck ? { coin: "ETH", soon: false } : { coin: worst.coin, soon: worst.soon };
 }
+
+// ── protection against scripts (the owner, 2026-12-24). The page never speaks of it, because no normal player should meet it. ──
+export type Spend = "order" | "wish" | "change" | "swap";
+export const spendOf = (what: Free): Spend => (what === "buy" || what === "sell" ? "swap" : what);
+/** What one visitor may take in a day (UTC). People behind one address count as one visitor. */
+export const A_DAY: Record<Spend, number> = { order: 8, wish: 8, change: 15, swap: 50 };
+/** About what one free action takes out of the donations. A swap gives its money back, except for the fee. */
+const COST: Record<Spend, Partial<Record<Coin, bigint>>> = { order: { IMD: PRICE }, wish: { ETH: (11n * MILLI) / 10n }, change: { IMD: ONE / 10n, ETH: MILLI / 10n }, swap: { ETH: MILLI / 10n } };
+const LEAST_AN_HOUR: Partial<Record<Coin, bigint>> = { IMD: 2n * PRICE, ETH: (22n * MILLI) / 10n };
+/** True when one more would take over a quarter of a coin within an hour, for all visitors together. `hour` is what the last hour
+ *  took. So a script with many addresses cannot empty the donations at once, and with more donations more people can play. */
+export function tooFast(what: Spend, held: Held, hour: Partial<Record<Spend, number>>): boolean {
+  return (Object.entries(COST[what]) as [Coin, bigint][]).some(([coin, cost]) => {
+    const used = (Object.entries(hour) as [Spend, number][]).reduce((sum, [k, n]) => sum + (COST[k][coin] ?? 0n) * BigInt(n), 0n);
+    const quarter = (held[coin].pot + held[coin].gifts + used) / 4n, least = LEAST_AN_HOUR[coin] ?? 0n;
+    return used + cost > (quarter > least ? quarter : least);
+  });
+}
 /** What the refill moves now: when the players' wallet runs low, as much as fills it up again. Dust stays where it is. */
 export function topUps(held: Held, per: string | null): [Coin, bigint][] {
   const plan: [Coin, low: bigint, full: bigint][] = [["ETH", 4n * MILLI, 8n * MILLI], ["IMD", (3n * ONE) / 2n, 3n * ONE], ["imdUSD", 2n * ONE, 5n * ONE], ["DOITFORIMD", BigInt(per ?? 0) * 2n * ONE, BigInt(per ?? 0) * 5n * ONE]];
