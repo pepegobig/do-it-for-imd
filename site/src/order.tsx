@@ -36,7 +36,7 @@ export function usePay() {
       const s = await api<{ status: string; job: string | null }>("/api/order/status", { id: p.id, token: p.token }).catch(() => null);
       if (s?.job) {
         store(KEY, [{ job: s.job, title: p.title, kind: p.kind, at: Date.now() }, ...savedOrders()].slice(0, 30)); store(PENDING, null);
-        return void go({ to: "/made/$job", params: { job: s.job } });
+        return void (here.current && go({ to: "/made/$job", params: { job: s.job } })); // the order is saved, also when the visitor went on
       }
       if (s && ["payment_failed", "expired", "refused"].includes(s.status)) { store(PENDING, null); throw new WalletError("IMD did not complete the payment. Please check your wallet before you try again."); }
       if (i === 60) setStep("This takes longer than usual. Leave the page open or come back later: it continues by itself");
@@ -85,9 +85,11 @@ export function usePay() {
     if (await settle()) return;
     setStep("Checking your idea with IMD, then paying from the players' wallet");
     // The ticket stays until the answer is here, so that a second try after a lost answer finds the first order.
-    const ticket = load<Ticket | null>(TICKET, null)?.ticket ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    store(TICKET, { ticket, title, kind, at: Date.now() } satisfies Ticket);
-    const sent = await api<{ id: string; token: string }>("/api/order/free", { kind, ...body, ticket }).catch((e: unknown) => { if (e instanceof WalletError) store(TICKET, null); throw e; });
+    // An earlier ticket may belong to a try that still runs, so a refusal of this try does not throw it away. settle() does, later.
+    const earlier = load<Ticket | null>(TICKET, null);
+    const ticket = earlier?.ticket ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (!earlier) store(TICKET, { ticket, title, kind, at: Date.now() } satisfies Ticket);
+    const sent = await api<{ id: string; token: string }>("/api/order/free", { kind, ...body, ticket }).catch((e: unknown) => { if (e instanceof WalletError && !earlier) store(TICKET, null); throw e; });
     const pending: Pending = { ...sent, title, kind };
     store(PENDING, pending); store(TICKET, null);
     await follow(pending);
