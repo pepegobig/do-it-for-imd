@@ -16,7 +16,7 @@ Play every game in one place, remix the open-source ones, or describe your own g
 No game runs on the origin of the page that takes payments. Each kind of game has a host of its own, and a game that a visitor
 ordered can reach no other site, open no window and see no wallet.
 
-An order costs 0.5 IMD on Ethereum and goes straight to IMD. A shared wallet pays for a few free orders a day.
+An order costs 0.5 IMD on Ethereum and goes straight to IMD. Donations pay for free orders as long as they last.
 
 ## Run it
 

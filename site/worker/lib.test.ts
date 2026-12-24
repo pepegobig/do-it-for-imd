@@ -97,11 +97,13 @@ test("one household is one visitor", () => {
   assert.notEqual(network("2001:db8:0:1::5"), network("2001:db8:0:2::5"));
 });
 import { freeOrder, type Purse } from "./free.ts";
-test("a browser that lost the answer gets its first free order again, and an unclear payment keeps the slot", async () => {
+test("a browser that lost the answer gets its first free order again, and an unclear payment stays in the books", async () => {
+  let empty = false;
   const calls: string[] = [], tickets = new Map<string, { id: string; token: string }>();
   const purse: Purse = {
-    recall: async (t) => tickets.get(t) ?? null, remember: async (t, id, token) => void tickets.set(t, { id, token }),
-    reserve: async () => (calls.push("reserve"), { slot: 1 }), release: async () => void calls.push("release"),
+    claim: async (t) => { const o = tickets.get(t); if (o) return o.id ? o : "busy"; tickets.set(t, { id: "", token: "" }); return "yours"; },
+    remember: async (t, id, token) => !!tickets.set(t, { id, token }), drop: async (t) => void (tickets.get(t)?.id === "" && tickets.delete(t)),
+    cannotPay: async () => (calls.push("asked"), empty ? { problem: "used up", status: 402, coin: "IMD" } : null),
     track: async () => void calls.push("track"), untrack: async () => void calls.push("untrack"),
   };
   const id = "11111111-2222-3333-4444-555555555555", key = "0x" + "1".repeat(64), ticket = "a".repeat(32);
@@ -116,10 +118,18 @@ test("a browser that lost the answer gets its first free order again, and an unc
   };
   try {
     const body = { kind: "game", idea: "Drive a tiny truck through a flooded town.", ticket };
-    const first = await freeOrder(body, key, "v", purse), again = await freeOrder(body, key, "v", purse);
+    const [one, two] = await Promise.allSettled([freeOrder(body, key, purse), freeOrder(body, key, purse)]); // two at the same time pay once
+    assert.equal(two.status === "rejected" && (two.reason as OrderError).status, 429);
+    assert.ok(one.status === "fulfilled");
+    const first = one.value, again = await freeOrder(body, key, purse);
     assert.deepEqual(again, first);
     assert.equal(paid, 1);
-    assert.deepEqual(calls, ["reserve", "track"]);
+    assert.deepEqual(calls, ["asked", "track"]);
+    empty = true;
+    await assert.rejects(freeOrder({ ...body, ticket: "b".repeat(32) }, key, purse), (e: OrderError) => e.status === 402 && e.detail === "IMD");
+    assert.equal(paid, 1);
+    assert.equal(tickets.has("b".repeat(32)), false); // the ticket is free again
+    await assert.rejects(freeOrder({ kind: "game", idea: body.idea }, key, purse), /old/);
   } finally { globalThis.fetch = real; }
 });
 import { poolOf } from "../shared/token.ts";
@@ -129,7 +139,7 @@ test("a pool's two tokens are in the order that Uniswap needs", () => {
   assert.equal(poolOf(high).currency1, high);
   assert.equal(poolOf(low).fee, 12_500);
 });
-import { isRead, plain, refusal, WALLET_RULES } from "../shared/wallet-rules.ts";
+import { isRead, plain, refusal, refusalOf, WALLET_RULES } from "../shared/wallet-rules.ts";
 test("a game may use only its own contracts with the visitor's wallet", () => {
   const rule = WALLET_RULES.swarmvent!, own = rule.contracts[0]!, imd = rule.tokens[0]!, bad = "0x" + "b".repeat(40), pad = (a: string) => a.slice(2).padStart(64, "0"), much = "f".repeat(64);
   assert.equal(refusal(rule, { to: own, data: "0x12345678" }), null);
@@ -144,7 +154,36 @@ test("a game may use only its own contracts with the visitor's wallet", () => {
   assert.equal(refusal(derby, { to: bad, value: "0x71afd498d0000" }), null); // 0.002 ETH for the quick-swing key
   assert.notEqual(refusal(derby, { to: bad, value: "0x71afd498d0001" }), null);
   assert.notEqual(refusal(derby, { to: bad, value: "0x1", data: "0x00" }), null);
+  const gift = { to: bad, value: "0x71afd498d0000" }, turn = { to: derby.contracts[0], data: "0x12345678" };
+  assert.equal(refusalOf(derby, [gift]), null);
+  assert.equal(refusalOf(derby, [turn, turn]), null);
+  for (const list of [[], [gift, gift], [turn, gift], [turn, { to: bad, data: "0x12" }]]) assert.notEqual(refusalOf(derby, list), null, JSON.stringify(list));
   assert.notEqual(refusal(WALLET_RULES["pepes-armed"]!, { to: own, data: "0x" }), null);
   for (const m of ["eth_sign", "personal_sign", "eth_signTypedData_v4", "eth_sendRawTransaction", "wallet_watchAsset"]) assert.equal(isRead(m), false, m);
   assert.deepEqual(plain({ to: own, data: "0x12", value: "0x1", maxFeePerGas: "0xffffffffffff", authorizationList: [{}], type: "0x4", nonce: "0x0" }), { to: own, data: "0x12", value: "0x1" });
+});
+import { addText } from "./purse.ts";
+test("free wishes fit their contracts and stay friendly", () => {
+  for (const w of ["", 5, null]) assert.equal(addText("change", w), null, String(w));
+  assert.equal(addText("change", "Make the TITLE rainbow, please!"), "make the title rainbow, please!");
+  for (const w of ["add a \u2764", "go to evil.com now", "f u c k this", "ab", "x".repeat(141), "<b>hi</b>"]) assert.equal(addText("change", w), null, w);
+  assert.equal(addText("wish", "I wish for snow in Bangkok \u2764\ufe0f"), "I wish for snow in Bangkok \u2764\ufe0f");
+  for (const w of ["see https://evil.example", "\u202egnp.exe wish", "!!!", "\u{1F384}".repeat(80)]) assert.equal(addText("wish", w), null, w);
+});
+import { type Free, heldOf, missing, topUps } from "./pool.ts";
+test("free things go on until the donations are used up, and the refill fills only a small wallet", () => {
+  const E = 10n ** 18n, w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), per = "50000";
+  const pool = (o: Partial<Record<"ready" | "donated" | "imdusd" | "eth" | "potUsd" | "potToken" | "potEth", number>> = {}) => heldOf({ ready: w(o.ready ?? 0), allowed: "0", donated: w(o.donated ?? 0), imdusd: w(o.imdusd ?? 0), eth: w(o.eth ?? 0), pot: { imdusd: w(o.potUsd ?? 0), token: w(o.potToken ?? 0), eth: w(o.potEth ?? 0) } }, null);
+  const all: Free[] = ["order", "wish", "change", "buy", "sell"], state = (h: ReturnType<typeof heldOf>) => all.map((a) => { const m = missing(a, h, per); return m ? `${m.coin}${m.soon ? " soon" : ""}` : "ok"; });
+  assert.deepEqual(state(pool({ ready: 3, potEth: 0.008, potUsd: 5, potToken: 250_000 })), ["ok", "ok", "ok", "ok", "ok"]);
+  assert.deepEqual(state(pool()), ["IMD", "ETH", "IMD", "imdUSD", "DOITFORIMD"]);
+  assert.deepEqual(state(pool({ donated: 3, eth: 0.01, imdusd: 5 })), ["IMD soon", "ETH soon", "IMD soon", "imdUSD soon", "DOITFORIMD"]);
+  assert.deepEqual(state(pool({ donated: 3, imdusd: 5, potEth: 0.004 })), ["ETH", "ok", "ETH", "ETH", "DOITFORIMD"]); // the refill cannot pay its own fees
+  assert.deepEqual(state(pool({ ready: 0.4, donated: 0.2, eth: 0.0002, potEth: 0.002 })), ["IMD soon", "ETH", "ok", "imdUSD", "DOITFORIMD"]); // wishes leave ETH for the network fees
+  assert.equal(missing("order", heldOf({ ready: w(1), allowed: "0", donated: "0", imdusd: "0", eth: "0", pot: { imdusd: "0", token: "0", eth: "0" } }, null, E), per)?.coin, "IMD"); // two orders wait for their payment
+  const moves = (o: Parameters<typeof pool>[0]) => Object.fromEntries(topUps(pool(o), per).map(([c, n]) => [c, Number(n) / 1e18]));
+  assert.deepEqual(moves({ donated: 18, eth: 0.0179, imdusd: 7 }), { IMD: 3, ETH: 0.008, imdUSD: 5 });
+  assert.deepEqual(moves({ ready: 0.4, donated: 0.2, eth: 0.0005 }), { IMD: 0.2 }); // the last ETH pays the refill's own fees
+  assert.deepEqual(moves({ ready: 2, donated: 18, potEth: 0.005, eth: 0.01, potUsd: 3, imdusd: 9 }), {}); // enough is there
+  assert.deepEqual(moves({ donated: 0.001 }), {}); // dust stays
 });

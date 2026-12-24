@@ -32,7 +32,7 @@ export function LevelOrder({ orders }: { orders: ReturnType<typeof usePay> }) {
 
 export const LevelSteps = () => (
   <>
-    <li><h3>Free, or from your own wallet</h3><p>The players' wallet pays for one order a day for each person. If you pay yourself, {ORDER_PRICE} IMD goes straight to IMD on Ethereum. The first time, your wallet also asks for a small network fee.</p></li>
+    <li><h3>Free, or from your own wallet</h3><p>The donations pay for your order as long as they last. If you pay yourself, {ORDER_PRICE} IMD goes straight to IMD on Ethereum. The first time, your wallet also asks for a small network fee.</p></li>
     <li><h3>The swarm builds it</h3><p>One agent makes the level and a second agent checks it.</p></li>
     <li><h3>We add it to the game</h3><p>A person looks at each level first. Then everyone can play it. IMD does not refund a build that fails.</p></li>
   </>

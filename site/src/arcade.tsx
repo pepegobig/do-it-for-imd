@@ -5,9 +5,27 @@ import { CATALOG, type Game, withMade } from "../shared/catalog.ts";
 import type { State } from "../shared/types.ts";
 
 const PING_MS = 45_000;
+/** 32 random hex digits: a name that nobody can guess. */
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+/** The name of a free press until its end is known, also after a reload. The same press again gets the first answer, so nothing is
+ *  paid twice. Another press gets a name of its own. */
+const PRESS = "imd-press";
+export function pressId(what: string): string {
+  try {
+    const was = JSON.parse(localStorage.getItem(PRESS) ?? "null") as { what: string; id: string } | null;
+    if (was?.what === what && /^[0-9a-f]{32}$/.test(was.id)) return was.id;
+  } catch { /* a new name */ }
+  const id = newId();
+  try { localStorage.setItem(PRESS, JSON.stringify({ what, id })); } catch { /* private window */ }
+  return id;
+}
+/** Forgets the press when the answer is final: it went through, or nothing was sent. */
+export function pressEnded(status: number, sure?: boolean) {
+  if ((status === 200 && sure) || (status >= 400 && status < 500 && status !== 429)) try { localStorage.removeItem(PRESS); } catch { /* private window */ }
+}
 /** This browser's player on the leaderboard: a random id that stays in the browser. */
 function playerId(): string {
-  const fresh = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const fresh = newId();
   try {
     const known = localStorage.getItem("imd-player");
     if (known && /^[0-9a-f]{32}$/.test(known)) return known;
@@ -16,7 +34,7 @@ function playerId(): string {
   return fresh;
 }
 export const player = playerId();
-const tab = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+const tab = newId();
 
 async function call(path: string, init?: RequestInit): Promise<State> {
   const r = await fetch(path, init);

@@ -9,7 +9,7 @@ const HOW = ["Quick", "Quiet", "Brave", "Sleepy", "Lucky", "Tiny", "Bold", "Sunn
 const WHO = ["Otter", "Frog", "Hamster", "Fox", "Badger", "Moose", "Gecko", "Panda", "Heron", "Lynx", "Mole", "Newt", "Raven", "Squid", "Toad", "Yak"];
 /** A friendly name for a player who has not chosen one. */
 export const defaultName = (id: string) => `${HOW[parseInt(id.slice(0, 2), 16) % HOW.length]} ${WHO[parseInt(id.slice(2, 4), 16) % WHO.length]} ${parseInt(id.slice(4, 8), 16) % 100}`;
-const BAD = /n[i1]gg|f[a4]gg|k[i1]ke|r[a4]pe|h[i1]tler|n[a4]z[i1]|c[u*]nt|f[u*]ck|sh[i1]t|wh[o0]re|sl[u*]t|p[o0]rn|ped[o0]|admin|moderator|official|doitforimd/i;
+export const BAD = /n[i1]gg|f[a4]gg|k[i1]ke|r[a4]pe|h[i1]tler|n[a4]z[i1]|c[u*]nt|f[u*]ck|sh[i1]t|wh[o0]re|sl[u*]t|p[o0]rn|ped[o0]|admin|moderator|official|doitforimd/i;
 export const goodName = (v: unknown) => {
   const name = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
   return /^[A-Za-z0-9][A-Za-z0-9 _.-]{1,19}$/.test(name) && !BAD.test(name.replace(/[ _.-]/g, "")) ? name : null;

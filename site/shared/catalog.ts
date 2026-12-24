@@ -15,6 +15,7 @@ export interface Game {
   money: string;
   art?: string; // without a picture, the list shows the name in big letters
   source: string; // the code, or for live and official games the builder's own page
+  featured?: true; // first in the list, with a glow. The tile keeps the size of the others
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
 }
@@ -27,17 +28,19 @@ export interface Add {
   price: string;
   action: string;
   to: "levels" | "game"; // the order page, or the game itself
+  free?: FreeKind; // donations can pay for this one
+  ask?: string; // what the visitor types for it
 }
+/** What the donations can pay for in other builders' projects: a wish on the tree, a wish for changeme. */
+export type FreeKind = "wish" | "change";
 export const ADDS: Add[] = [
-  { id: "changeme", button: "Change it", title: "Change this website", what: "Make a wish, and the swarm changes the site for everybody.", price: "From 0.1 IMD on Ethereum", action: "Make a wish", to: "game" },
-  { id: "feed-squeek", button: "Levels and remix", title: "Add a level", what: "Describe a room and choose the weapon. The swarm builds the level.", price: "0.5 IMD, or your free order of the day", action: "Order a level", to: "levels" },
-  { id: "christmas-tree", button: "Add a wish", title: "Hang an ornament", what: "Your wish becomes an ornament on the tree that everybody shares.", price: "From 0.001 ETH. No refunds.", action: "Hang a wish", to: "game" },
+  { id: "changeme", button: "Change it", title: "Change this website", what: "Make a wish, and the swarm changes the site for everybody.", price: "From 0.1 IMD on Ethereum", action: "Make a wish", to: "game", free: "change", ask: "make the title rainbow" },
+  { id: "feed-squeek", button: "Levels and remix", title: "Add a level", what: "Describe a room and choose the weapon. The swarm builds the level.", price: "Free while the donations last, or 0.5 IMD from your wallet", action: "Order a level", to: "levels" },
+  { id: "christmas-tree", button: "Add a wish", title: "Hang an ornament", what: "Your wish becomes an ornament on the tree that everybody shares.", price: "From 0.001 ETH. No refunds.", action: "Hang a wish", to: "game", free: "wish", ask: "I wish for snow in Bangkok" },
   { id: "swarm-derby", button: "Levels and remix", title: "Add a ballpark", what: "Win tomorrow's ballpark: you name the creature at bat and the stadium. The swarm draws both.", price: "A daily auction in the game, from 2 IMD on Robinhood Chain. Press Auction there.", action: "Bid in the game", to: "game" },
-  { id: "swarmvent", button: "Add a word", title: "Add a word to today's door", what: "The swarm turns everybody's words into one piece of art behind the door.", price: "From 0.1 IMD on Ethereum", action: "Add a word", to: "game" },
 ];
-/** What people can add to today. The calendar and the tree close with the season. */
-export const openAdds = (season: Season | null | undefined, now: number) => ADDS.filter((a) =>
-  a.id === "swarmvent" ? !!season?.door?.collecting && season.door.closesAt > now : a.id === "christmas-tree" ? !!season?.tree.open && season.tree.closesAt > now : true);
+/** What people can add to today. The tree closes with the season. */
+export const openAdds = (season: Season | null | undefined, now: number) => ADDS.filter((a) => a.id !== "christmas-tree" || (!!season?.tree.open && season.tree.closesAt > now));
 /** The owner's choice of 2026-12-24: donations go to the wallet that already pays for the site's swarm orders. */
 export const DONATE = "0xc3F59E5dD9e8D8a74631c0ea68E38fD49FF1b04b";
 export const PLAY_HOST = "https://do-it-for-imd-play.swarmderby.workers.dev";
@@ -56,6 +59,7 @@ const guest = (id: string, name: string, line: string, controls: string, repo: s
   ({ id, kind: "guest", name, line, controls, money: "Free to play. No wallet needed.", art: `/art/${id}.webp`, source: launch(repo) });
 
 export const CATALOG: Game[] = [
+  { ...paid("christmas-tree", "IMD Christmas Tree", "Hang an ornament with a wish on a tree that everyone shares.", "https://christmastree.imd.site/", "An ornament costs 0.001 ETH or more. No refunds."), featured: true },
   {
     id: "feed-squeek", kind: "ours", name: "Feed Squeek", line: "Shoot the snacks before they pair up and multiply.",
     controls: "Move the mouse to aim the scope. Click or press Space to fire.", money: "Free to play. No wallet needed.",
@@ -75,7 +79,7 @@ export const CATALOG: Game[] = [
     art: "/art/derby-gus.webp", source: "https://github.com/pepegobig/swarm-derby-site",
   },
   live("among-squeeks", "Among Squeeks", "Find the traitor among the hamsters, alone or with friends.", "https://among-squeeks.imd.site/"),
-  paid("swarmvent", "Swarmvent Calendar", "Add a word to a door, and the swarm turns the words into art.", "https://swarmvent.imd.site/", "A word costs 0.1 IMD or more on Ethereum."),
+  paid("swarmvent", "Swarmvent Calendar", "24 doors of Christmas art, made by the swarm from everybody's words.", "https://swarmvent.imd.site/", "Looking is free. All 24 doors have their words."),
   {
     id: "pepes-armed", kind: "ours", name: "Pepes Armed With AI", line: "Climb the hot dogs, raid the fridge and roll for the jackpot.",
     controls: "Arrow keys move and jump. Hold Space at the fridge to aim, and release.",
@@ -85,7 +89,6 @@ export const CATALOG: Game[] = [
   live("frog-blast", "Frog Blast", "Drop bombs in a garden maze and be the last frog standing.", "https://frog-blast-garden-bomb-arena.imd.site/"),
   guest("wheel-run", "Wheel Run", "Run for as long as you can through the deep burrow.", "Space or Up jumps, Down slides.", "launch-2956-build-publish-wheel-run"),
   live("squeek-penalty", "Squeek Penalty", "A quick penalty shootout between very competitive hamsters.", "https://squeek-penalty-tiny-paws-big-pre.imd.site/"),
-  paid("christmas-tree", "IMD Christmas Tree", "Hang an ornament with a wish on a tree that everyone shares.", "https://christmastree.imd.site/", "An ornament costs 0.001 ETH or more. No refunds."),
   guest("squeek-run", "SqueekRun", "Dress up a hamster and run straight into trouble.", "Follow the keys shown in the game.", "launch-2780-project-goal-funny-chaotic"),
   live("seed-slash", "Seed Slash", "Slice the snacks and leave the bombs alone.", "https://seed-slash-a-little-forest-frenz.imd.site/", "Swipe or drag to slice."),
   guest("hamster-friendship", "Hamster Friendship", "A pixel adventure through the forest to find Alice.", "Follow the keys shown in the game.", "launch-2971-project-hamster-friendship"),

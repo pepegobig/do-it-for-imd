@@ -1,5 +1,5 @@
 // Orders that visitors place with IMD. This Worker writes the order text, asks IMD for a quote and passes the signed payment
-// on. A visitor pays from their own wallet, or takes the free order of the day, which free.ts pays from the shared wallet.
+// on. A visitor pays from their own wallet, or takes a free order, which free.ts pays with donations.
 // It stores no order: the visitor's browser keeps the order's token, which only reads and pays that one order.
 import { findGame, remixable } from "../shared/catalog.ts";
 import type { Made } from "../shared/types.ts";
@@ -9,7 +9,7 @@ import { short } from "./lib.ts";
 
 const IMD = "https://api.imd.fun";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const LINK = /https?:|www\.|[<>]|[a-z0-9-]\.(com|xyz|fun|io|eth|site|gg|app)\b/i;
+export const LINK = /https?:|www\.|[<>]|[a-z0-9-]\.(com|xyz|fun|io|eth|site|gg|app)\b/i;
 const MARK = { game: "Do It For IMD game order", remix: "Do It For IMD remix order", hook: "Do It For IMD hook game order", level: "Feed Squeek level order" };
 export const LOOKS = ["Pixel art", "Cartoon", "Neon", "Paper cut-out", "Clean and simple", "Surprise me"];
 

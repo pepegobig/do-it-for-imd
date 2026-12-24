@@ -16,9 +16,9 @@ export async function readSeason(now: number): Promise<Season> {
     ...(doorOpen ? [[CALENDAR, callData("0xc1f45b6c", number)] as [string, string]] : []),
   ]);
   return {
-    // doorInfo returns (offset, status, words, failure, orders, orderedAt, requestedAt, deliveredAt, raised, ...).
+    // doorInfo returns (offset, status, words, failure, orders, orderedAt, requestedAt, deliveredAt, raised, ...). status: 0 collects words, 1 is ordered, 3 has its art.
     door: doorOpen && door.length > 8
-      ? { number, collecting: door[1] === 0n, words: Number(door[2]), raised: imd(door[8]!), goal: "0.5", closesAt: (FIRST_DOOR + number) * 86_400_000 }
+      ? { number, collecting: door[1] === 0n, ready: door[1] === 3n, words: Number(door[2]), raised: imd(door[8]!), goal: "0.5", closesAt: (FIRST_DOOR + number) * 86_400_000 }
       : null,
     tree: { open: open[0] === 1n && now < TREE_CLOSES, wishes: Number(wishes[0] ?? 0n), pool: imd(pool[0] ?? 0n), closesAt: TREE_CLOSES },
   };

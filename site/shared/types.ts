@@ -29,7 +29,7 @@ export interface Derby {
 
 /** The Christmas projects of other builders. Amounts are decimal strings: IMD for the door, ETH for the tree. */
 export interface Season {
-  door: { number: number; collecting: boolean; words: number; raised: string; goal: string; closesAt: number } | null;
+  door: { number: number; collecting: boolean; ready: boolean; words: number; raised: string; goal: string; closesAt: number } | null;
   tree: { open: boolean; wishes: number; pool: string; closesAt: number };
 }
 
@@ -52,7 +52,5 @@ export interface State {
   tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
   clicks: { today: number }; // clicks on the homepage button since 00:00 UTC
-  freeSwaps: { left: number; buy: boolean; sell: boolean }; // free swaps on the pink sign today, and which way the pot can pay for one
-  freeLeft: number; // free orders that the shared wallet still pays for today
   asOf: number; // unix ms of the last successful refresh
 }

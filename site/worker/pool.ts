@@ -1,5 +1,6 @@
-// What waits for players: the players' wallet on Ethereum, which pays for free orders, and the donations. Donations arrive in
-// the agent wallet, which also holds our own money, so OURS is taken off first.
+// What waits for players: the players' wallet on Ethereum, which pays for everything that is free here, and the donations. They
+// arrive in the agent wallet, which also holds our own money, so OURS is taken off first. ../../refill.sh moves them to the players'
+// wallet every five minutes, a little at a time, because the key of that wallet is on a server.
 import { IMD, PERMIT2, PRICE } from "../shared/x402.ts";
 import { DONATE } from "../shared/catalog.ts";
 import { IMDUSD, TOKEN } from "../shared/token.ts";
@@ -13,12 +14,14 @@ const MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11";
  *  our own money out of it. A number that is too high hides new donations, a number that is too low shows our money as donated. */
 export const OURS = { ethereum: 2_750_000_000_000_000_000n, robinhood: 4_268_500_000_000_000_000n, eth: 2_213_237_687_713_798n, imdusd: 0n };
 
-export interface Pool { ready: string; donated: string; imdusd: string; eth: string; orders: number; pot: Pot } // units of 10^-18 as text
+/** Units of 10^-18 as text. ready and pot are in the players' wallet, donated, imdusd and eth still wait in the donation wallet.
+ *  allowed is what IMD's payments may still take. */
+export interface Pool { ready: string; allowed: string; donated: string; imdusd: string; eth: string; pot: Pot }
 const balanceOf = (who: string) => callData("0x70a08231", BigInt(who));
 const over = (have: bigint, ours: bigint) => (have > ours ? have - ours : 0n);
 
-export async function readPool(wallet: string): Promise<Pool> {
-  const all = (await readAll(ETHEREUM, [
+export async function readPool(wallet: string, servers = ETHEREUM): Promise<Pool> {
+  const all = (await readAll(servers, [
     [IMD, balanceOf(wallet)], [IMD, callData("0xdd62ed3e", BigInt(wallet), BigInt(PERMIT2))], // allowance
     [IMD, balanceOf(DONATE)], [IMDUSD, balanceOf(DONATE)], [MULTICALL, callData("0x4d2301cc", BigInt(DONATE))], // getEthBalance
     [IMDUSD, balanceOf(wallet)], [TOKEN, balanceOf(wallet)], [MULTICALL, callData("0x4d2301cc", BigInt(wallet))], // for free swaps
@@ -26,11 +29,42 @@ export async function readPool(wallet: string): Promise<Pool> {
   if (all.length !== 8 || all.some((v) => v === undefined)) throw new Error("no balance in the answer");
   const [ready, allowed, imd, imdusd, eth, potUsd, potToken, potEth] = all as [bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint];
   return {
-    ready: ready.toString(), donated: over(imd, OURS.ethereum).toString(), imdusd: over(imdusd, OURS.imdusd).toString(), eth: over(eth, OURS.eth).toString(),
+    ready: ready.toString(), allowed: allowed.toString(), donated: over(imd, OURS.ethereum).toString(), imdusd: over(imdusd, OURS.imdusd).toString(), eth: over(eth, OURS.eth).toString(),
     pot: { imdusd: potUsd.toString(), token: potToken.toString(), eth: potEth.toString() },
-    orders: Number((ready < allowed ? ready : allowed) / PRICE),
   };
 }
+
+// ── what the donations can pay for ──
+export type Coin = "IMD" | "ETH" | "imdUSD" | "DOITFORIMD";
+export type Free = "order" | "wish" | "change" | "buy" | "sell";
+const ONE = 10n ** 18n, MILLI = ONE / 1000n;
+const FEE = (3n * MILLI) / 10n; // the network fee of one free action must fit in this
+const FEES_LEFT = 2n * MILLI; // wishes leave this much, or nothing else could pay its network fee
+const SPARE = MILLI / 2n; // stays in the donation wallet for the network fees of the refill
+type Held = Record<Coin, { pot: bigint; gifts: bigint }> & { stuck: boolean }; // stuck: no donated ETH is left for the fees of the refill
+/** `token` is the DOITFORIMD in the donation wallet. `sent` is what free orders will still take out of the players' wallet. */
+export const heldOf = (p: Pool, token: string | null, sent = 0n): Held => ({
+  IMD: { pot: over(BigInt(p.ready), sent), gifts: BigInt(p.donated) }, ETH: { pot: BigInt(p.pot.eth), gifts: over(BigInt(p.eth), SPARE) },
+  imdUSD: { pot: BigInt(p.pot.imdusd), gifts: BigInt(p.imdusd) }, DOITFORIMD: { pot: BigInt(p.pot.token), gifts: BigInt(token ?? 0) },
+  stuck: BigInt(p.eth) < MILLI / 10n,
+});
+/** The coin that is missing for a free action, or null when the players' wallet can pay now. soon: the refill brings it. */
+export function missing(what: Free, held: Held, per: string | null): { coin: Coin; soon: boolean } | null {
+  const needs: [Coin, bigint, bigint?][] = what === "order" ? [["IMD", PRICE]] : what === "change" ? [["IMD", ONE / 10n], ["ETH", FEE]] : what === "wish" ? [["ETH", MILLI + FEE, FEES_LEFT]]
+    : what === "buy" ? [["imdUSD", ONE], ["ETH", FEE]] : [["DOITFORIMD", BigInt(per ?? 0) * ONE], ["ETH", FEE]];
+  const gone = needs.map(([coin, need, left = 0n]) => ({ coin, soon: held[coin].pot + held[coin].gifts >= need + left, now: held[coin].pot >= need && held[coin].pot + held[coin].gifts >= need + left })).filter((n) => !n.now);
+  const worst = gone.find((n) => !n.soon) ?? gone[0];
+  return !worst ? null : worst.soon && held.stuck ? { coin: "ETH", soon: false } : { coin: worst.coin, soon: worst.soon };
+}
+/** What the refill moves now: when the players' wallet runs low, as much as fills it up again. Dust stays where it is. */
+export function topUps(held: Held, per: string | null): [Coin, bigint][] {
+  const plan: [Coin, low: bigint, full: bigint][] = [["ETH", 4n * MILLI, 8n * MILLI], ["IMD", (3n * ONE) / 2n, 3n * ONE], ["imdUSD", 2n * ONE, 5n * ONE], ["DOITFORIMD", BigInt(per ?? 0) * 2n * ONE, BigInt(per ?? 0) * 5n * ONE]];
+  return plan.flatMap(([coin, low, full]): [Coin, bigint][] => {
+    const { pot, gifts } = held[coin], amount = gifts < full - pot ? gifts : full - pot;
+    return pot < low && amount >= full / 100n && amount > 0n ? [[coin, amount]] : [];
+  });
+}
+
 export async function readRobinhoodGifts(): Promise<string> {
   const [held] = await readAll(ROBINHOOD, [[ROBINHOOD_IMD, balanceOf(DONATE)]]);
   if (held?.[0] === undefined) throw new Error("no balance in the answer");

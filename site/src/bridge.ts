@@ -1,7 +1,7 @@
 // Lends the visitor's wallet to the game in the frame, within the rules of shared/wallet-rules.ts. The wallet sees this site, so the
 // visitor connects once for all games, and the wallet still asks before each transaction.
 import { type Game, frameUrl } from "../shared/catalog.ts";
-import { isRead, plain, refusal, ROBINHOOD_CHAIN, WALLET_RULES, type WalletRule } from "../shared/wallet-rules.ts";
+import { isRead, plain, refusalOf, ROBINHOOD_CHAIN, WALLET_RULES, type WalletRule } from "../shared/wallet-rules.ts";
 
 interface Provider { request(a: { method: string; params?: unknown[] }): Promise<unknown>; on?(k: string, f: (v: unknown) => void): void; removeListener?(k: string, f: (v: unknown) => void): void }
 const browserWallet = () => (window as { ethereum?: Provider }).ethereum;
@@ -14,11 +14,18 @@ async function answer(rule: WalletRule, method: string, params: unknown[]): Prom
   const accounts = async () => (await wallet.request({ method: "eth_accounts" })) as string[];
   /** Puts the wallet on the game's chain, and adds Robinhood Chain when the wallet does not know it. */
   async function rightChain() {
-    if (((await wallet!.request({ method: "eth_chainId" })) as string).toLowerCase() === chainHex(rule)) return;
-    try { await wallet!.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainHex(rule) }] }); } catch (e) {
+    const there = async () => ((await wallet!.request({ method: "eth_chainId" })) as string).toLowerCase() === chainHex(rule);
+    const turn = () => wallet!.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainHex(rule) }] });
+    if (await there()) return;
+    try { await turn(); } catch (e) {
       const x = e as { code?: number; data?: { originalError?: { code?: number } } };
       if (rule.chain !== 4663 || (x.code ?? x.data?.originalError?.code) !== 4902 && x.data?.originalError?.code !== 4902) throw e;
       await wallet!.request({ method: "wallet_addEthereumChain", params: [ROBINHOOD_CHAIN] });
+      if (!(await there())) await turn(); // a wallet may add a network without changing to it
+    }
+    for (let i = 0; !(await there()); i++) { // some wallets change a moment after they answer
+      if (i === 4) throw problem("Your wallet is still on another network. Change it there and try again.", 4901);
+      await new Promise((ok) => setTimeout(ok, 300));
     }
   }
   if (isRead(method)) return wallet.request({ method, params });
@@ -37,7 +44,7 @@ async function answer(rule: WalletRule, method: string, params: unknown[]): Prom
     }
     case "eth_sendTransaction": case "wallet_sendCalls": {
       const first = (params[0] ?? {}) as Record<string, unknown>, calls = method === "eth_sendTransaction" ? [first] : Array.isArray(first.calls) ? first.calls : [];
-      const why = calls.length ? calls.map((c) => refusal(rule, c)).find(Boolean) : "This transaction is not complete.";
+      const why = refusalOf(rule, calls);
       if (why) throw problem(why, 4100);
       const mine = (await accounts()).map((a) => a.toLowerCase());
       if (!mine.includes(String(first.from).toLowerCase())) throw problem("Connect your wallet first.", 4100);

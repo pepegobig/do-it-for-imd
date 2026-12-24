@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ORDER_PRICE } from "./games.ts";
 import { type Offer, PRICE, WalletError } from "../shared/x402.ts";
-import { useArcade } from "./arcade.tsx";
+import { newId } from "./arcade.tsx";
+import { needMore } from "./more.tsx";
 import { allow, connect, funds, sign } from "./wallet.ts";
 
 export type Kind = "game" | "hook" | "remix" | "level";
@@ -18,7 +19,8 @@ interface Ticket { ticket: string; title: string; kind: Kind; at: number }
 /** A WalletError means that the site or IMD refused, and nothing was taken. Any other error means that the answer was lost. */
 async function api<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const out = (await r.json()) as T & { problem?: string };
+  const out = (await r.json()) as T & { problem?: string; coin?: string };
+  if (r.status === 402) needMore(out.coin ?? "IMD");
   if (r.status >= 500) throw new Error(out.problem ?? String(r.status));
   if (!r.ok || out.problem) throw new WalletError(out.problem ?? "The site did not answer. Please try again.");
   return out;
@@ -54,7 +56,7 @@ export function usePay() {
     if (!open && t?.ticket) { // a free order whose answer never came: the site knows it by its ticket, if it was sent
       const sent = await api<{ order: { id: string; token: string } | null }>("/api/order/recall", { ticket: t.ticket });
       if (sent.order) { open = { ...sent.order, title: t.title, kind: t.kind }; store(PENDING, open); }
-      if (sent.order || Date.now() - t.at > 180_000) store(TICKET, null);
+      if (sent.order || Date.now() - t.at > 300_000) store(TICKET, null);
     }
     if (open) await follow(open);
     return !!open;
@@ -80,14 +82,14 @@ export function usePay() {
     }
     await follow(pending);
   });
-  /** The free order of the day: the shared wallet pays, so the visitor needs no wallet. */
+  /** A free order: the donations pay, so the visitor needs no wallet. */
   const free = (kind: Kind, title: string, body: Record<string, unknown>) => run(async () => {
     if (await settle()) return;
-    setStep("Checking your idea with IMD, then paying from the players' wallet");
+    setStep("Checking your idea with IMD, then paying with donations");
     // The ticket stays until the answer is here, so that a second try after a lost answer finds the first order.
     // An earlier ticket may belong to a try that still runs, so a refusal of this try does not throw it away. settle() does, later.
     const earlier = load<Ticket | null>(TICKET, null);
-    const ticket = earlier?.ticket ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const ticket = earlier?.ticket ?? newId();
     if (!earlier) store(TICKET, { ticket, title, kind, at: Date.now() } satisfies Ticket);
     const sent = await api<{ id: string; token: string }>("/api/order/free", { kind, ...body, ticket }).catch((e: unknown) => { if (e instanceof WalletError && !earlier) store(TICKET, null); throw e; });
     const pending: Pending = { ...sent, title, kind };
@@ -98,16 +100,15 @@ export function usePay() {
   return { pay, free, resume, step, error, setError };
 }
 
-/** Two ways to order: free from the players' wallet while it lasts, or paid from the visitor's own wallet. */
+/** Two ways to order: free while the donations last, or paid from the visitor's own wallet. */
 export function PayButtons({ step, error, label, onFree, onPay }: { step: string; error: string; label: string; onFree: () => void; onPay: () => void }) {
-  const left = useArcade()?.freeLeft ?? 0;
   return (
     <div className="pay">
       <div>
-        {left > 0 && <button type="button" className="button" disabled={!!step} onClick={onFree}>{label} for free</button>}
-        <button type="button" className={left > 0 ? "button plain" : "button"} disabled={!!step} onClick={onPay}>{left > 0 ? `Pay ${ORDER_PRICE} IMD from my wallet` : `${label} for ${ORDER_PRICE} IMD`}</button>
+        <button type="button" className="button" disabled={!!step} onClick={onFree}>{label} for free</button>
+        <button type="button" className="button plain" disabled={!!step} onClick={onPay}>Pay {ORDER_PRICE} IMD from my wallet</button>
       </div>
-      {step ? <p role="status">{step}</p> : <p className="hint">{left > 0 ? `Each person gets one free order a day. ${left} left for everybody today.` : "No free orders are left today. New ones come at midnight UTC, as long as there is IMD for players."}</p>}
+      {step ? <p role="status">{step}</p> : <p className="hint">No wallet needed: the donations pay.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );

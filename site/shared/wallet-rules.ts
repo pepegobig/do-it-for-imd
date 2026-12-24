@@ -29,6 +29,9 @@ export function plain(call: unknown): Record<string, unknown> {
   const c = (call ?? {}) as Record<string, unknown>;
   return Object.fromEntries(["from", "to", "data", "input", "value", "gas"].filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
 }
+/** Why these calls are not allowed together, or null when they are. A plain transfer comes alone, so a list cannot add up to more. */
+export const refusalOf = (rule: WalletRule, calls: unknown[]): string | null =>
+  !calls.length ? "This transaction is not complete." : calls.map((c) => refusal(rule, c)).find(Boolean) ?? (calls.length > 1 && calls.some((c) => !rule.contracts.includes(String((c as { to?: unknown }).to).toLowerCase()) && !rule.tokens.includes(String((c as { to?: unknown }).to).toLowerCase())) ? "This game may send only one plain transfer at a time." : null);
 /** Why this call is not allowed, or null when it is. `call` is a transaction of eth_sendTransaction or an item of wallet_sendCalls. */
 export function refusal(rule: WalletRule, call: unknown): string | null {
   const c = (call ?? {}) as Record<string, unknown>, to = hex(c.to), data = hex(c.data ?? c.input ?? "0x"), value = hex(c.value ?? "0x0");

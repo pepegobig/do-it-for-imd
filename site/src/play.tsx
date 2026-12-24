@@ -1,11 +1,13 @@
 // The player. It fills the window and stays open while the visitor moves from game to game, so only the game changes.
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Add, frameUrl, type Game, nextGame, openAdds, remixable } from "../shared/catalog.ts";
-import { useArcade, useGames, usePlaying } from "./arcade.tsx";
+import { type Add, type FreeKind, frameUrl, type Game, nextGame, openAdds, remixable } from "../shared/catalog.ts";
+import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
 import { lendWallet } from "./bridge.ts";
+import { needMore } from "./more.tsx";
 import { NotFound } from "./main.tsx";
 
 /** No game runs on this site's origin. Other builders' games are also in a sandbox, so they cannot move the visitor away, and
@@ -52,18 +54,46 @@ function Panel({ game, close }: { game: Game; close: () => void }) {
   );
 }
 
+/** Types a wish into another builder's project, paid with donations. Nobody needs a wallet for it. */
+function FreeText({ kind, add, close, restart }: { kind: FreeKind; add: Add; close: () => void; restart: () => void }) {
+  const client = useQueryClient();
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState<{ hash: string; paid: string; sure: boolean } | null>(null);
+  async function send() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const r = await fetch("/api/add/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, text, id: pressId(`${kind} ${text}`) }) });
+      const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; paid?: string; sure?: boolean };
+      pressEnded(r.status, out.sure);
+      if (r.status === 402) needMore(out.coin ?? "ETH");
+      if (!r.ok || !out.hash) return setError(out.problem ?? "That did not work. Please try again.");
+      setDone({ hash: out.hash, paid: out.paid ?? "it", sure: !!out.sure }); void client.invalidateQueries({ queryKey: ["state"] });
+    } catch { setError("The connection broke. Press again: a wish that went through is found first."); } finally { setBusy(false); }
+  }
+  if (done) return <><p role="status">{done.sure ? `Done. The donations paid ${done.paid}.` : "It is on its way. Ethereum is slow right now."} <a href={`https://etherscan.io/tx/${done.hash}`} target="_blank" rel="noopener">See it on Etherscan</a></p><button type="button" className="button" onClick={() => { close(); restart(); }}>Show it in the page</button></>;
+  return (
+    <form className="freetext" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <input value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={140} placeholder={add.ask} aria-label={add.title} disabled={busy} autoComplete="off" />
+      <button type="submit" className="button" disabled={busy || !text.trim()}>{busy ? "Asking Ethereum" : `${add.action} for free`}</button>
+      <p className="soft" role="status">{busy ? "This needs up to a minute." : "No wallet needed: the donations pay. Your text stays public for ever."}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="button" className="linkish" onClick={close}>Use my own wallet in the page</button>
+    </form>
+  );
+}
+
 /** Everything a player can do to this game: add to it, remix it, or make another one. The game stays open behind it. */
-function Yours({ game, add, close }: { game: Game; add: Add | undefined; close: () => void }) {
+function Yours({ game, add, close, restart }: { game: Game; add: Add | undefined; close: () => void; restart: () => void }) {
   return (
     <aside className="details yours" aria-label={`Make ${game.name} yours`}>
       <div className="panel-head"><h2>Make it yours</h2><button type="button" className="ghost" onClick={close}>Close</button></div>
       {add && (
         <section><h3>{add.title}</h3><p>{add.what}</p><p className="soft">{add.price}</p>
-          {add.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button">{add.action}</Link> : <button type="button" className="button" onClick={close}>{add.action}</button>}
+          {add.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button">{add.action}</Link> : add.free ? <FreeText key={game.id} kind={add.free} add={add} close={close} restart={restart} /> : <button type="button" className="button" onClick={close}>{add.action}</button>}
         </section>
       )}
       {remixable(game) && (
-        <section><h3>Remix the game</h3><p>Change its look, its rules or its speed. The swarm builds your own version from the open-source code.</p><p className="soft">0.5 IMD, or your free order of the day</p>
+        <section><h3>Remix the game</h3><p>Change its look, its rules or its speed. The swarm builds your own version from the open-source code.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
           <Link to="/remix/$game" params={{ game: game.job ?? game.id }} className={add ? "button dark" : "button"}>Remix it</Link>
         </section>
       )}
@@ -111,7 +141,7 @@ export function Play() {
         <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
-        {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} />}
+        {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}
         {open === "details" && <Details game={game}><button type="button" className="button dark" onClick={restart}>Restart</button><button type="button" className="button dark" onClick={() => void share()}>{copied ? "Link copied" : "Share"}</button></Details>}
       </div>
       <nav className="rail" aria-label="Player">

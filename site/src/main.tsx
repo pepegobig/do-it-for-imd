@@ -13,6 +13,7 @@ import { Home } from "./home.tsx";
 import { Leaderboard } from "./board.tsx";
 import { Made, Make, Remix } from "./make.tsx";
 import { OnChain } from "./onchain.tsx";
+import { NeedMore } from "./more.tsx";
 import { Play } from "./play.tsx";
 
 export const NotFound = () => (
@@ -30,6 +31,7 @@ function Shell() {
         <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/onchain"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
       </nav>
       <main id="main"><Outlet /></main>
+      <NeedMore />
       <footer className="foot">
         <p>Every game here is built with the <a href="https://imd.fun/" target="_blank" rel="noopener">IMD swarm</a>.</p>
         <p><Link to="/">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/onchain">On-chain</Link></p>

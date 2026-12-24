@@ -5,7 +5,8 @@ import { useState } from "react";
 import { BUY_IMDUSD, TOKEN } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
 import { WalletError } from "../shared/x402.ts";
-import { useArcade } from "./arcade.tsx";
+import { pressEnded, pressId, useArcade } from "./arcade.tsx";
+import { needMore } from "./more.tsx";
 
 const SAYS = ["that's the whole game.", "again? respect.", "you are very good at this.", "professional button clicker."];
 const ONE = 10n ** 18n;
@@ -47,15 +48,16 @@ export function HookSign() {
     if (busy) return;
     setBusy(true); setNote("swapping with donated money. ethereum needs up to a minute."); setLink("");
     try {
-      const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back }) });
-      const out = (await r.json()) as { problem?: string; hash?: string; paid?: string; got?: string | null };
-      if (!r.ok || !out.hash) return setNote(out.problem ?? "that did not work. please try again.");
+      const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back, id: pressId(back ? "sell" : "buy") }) });
+      const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; sure?: boolean; paid?: string; got?: string | null };
+      pressEnded(r.status, out.sure);
+      if (r.status === 402) needMore(out.coin ?? from);
+      if (!r.ok || !out.hash) return setNote(`${(out.problem ?? "that did not work. please try again.").replace(/^\w/, (c) => c.toLowerCase())}${r.status === 402 && out.coin !== "ETH" ? " turn the arrows around to swap the other way." : ""}`);
       setLink(`https://etherscan.io/tx/${out.hash}`);
-      setNote(out.got ? `the pot swapped ${nice(BigInt(out.paid!))} ${from} for ${nice(BigInt(out.got))} ${to}. it stays in the pot for the next pepe. ${SAYS[done % SAYS.length]}` : "your swap is on its way. ethereum is slow right now."); setDone(done + 1);
+      setNote(out.got ? `the pot swapped ${nice(BigInt(out.paid!))} ${from} for ${nice(BigInt(out.got))} ${to}. it stays in the pot for the next pepe. ${SAYS[done % SAYS.length]}` : out.sure ? "your last free swap went through. press again for another one." : "your swap is on its way. ethereum is slow right now."); setDone(done + 1);
       void client.invalidateQueries({ queryKey: ["state"] });
-    } catch { setNote("the connection broke. your free swap may still go through."); } finally { setBusy(false); }
+    } catch { setNote("the connection broke. press again: a swap that went through is found first."); } finally { setBusy(false); }
   }
-  const free = back ? state?.freeSwaps?.sell : state?.freeSwaps?.buy;
   return (
     <section className="hooksign" aria-labelledby="hook">
       <svg className="rope" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="M7 30 L50 5 L93 30" /></svg>
@@ -68,7 +70,7 @@ export function HookSign() {
           <button type="button" onClick={() => void press()} disabled={busy}>swap {from} for {to}</button>
           <button type="button" className="flip" data-back={back || undefined} aria-label={`Turn around: swap ${to} for ${from}`} title="Turn around" onClick={turn} disabled={busy}>⇄</button>
           {about !== null && <span>≈ {nice(about)}</span>}
-          {free && <button type="button" className="gratis" onClick={() => void pressFree()} disabled={busy} title="No wallet needed. The donations pay.">free, no wallet</button>}
+          <button type="button" className="gratis" onClick={() => void pressFree()} disabled={busy} title="No wallet needed. The donations pay.">free, no wallet</button>
         </p>
         <p className="small" role="status">{note ? <em key={note}>{note} {link && <a href={link} target="_blank" rel="noopener">see it on Etherscan</a>}</em> : <>literally all you have to do is click this button. 1% of every swap lets other retarded pepes play. <a href={BUY_IMDUSD} target="_blank" rel="noopener">get imdUSD</a> · <a href={`https://etherscan.io/token/${TOKEN}`} target="_blank" rel="noopener">real contract {TOKEN.slice(0, 6)}…{TOKEN.slice(-4)}</a></>}</p>
       </div>

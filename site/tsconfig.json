@@ -4,5 +4,5 @@
     "jsx": "react-jsx", "strict": true, "noUncheckedIndexedAccess": true, "skipLibCheck": true, "noEmit": true,
     "allowImportingTsExtensions": true, "types": ["vite/client", "node", "@cloudflare/workers-types/experimental"]
   },
-  "include": ["src", "worker", "shared", "vite.config.ts"]
+  "include": ["src", "worker", "shared", "wallet", "vite.config.ts"]
 }
