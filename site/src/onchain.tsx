@@ -7,6 +7,7 @@ const RIVALS = [
   { name: "Imagine", url: "https://imaginestudio.fun/", what: "Describe a game, then build it, play it and remix it." },
   { name: "Flip", url: "https://flip.money/", what: "One prompt makes a game that people play with real money. In closed beta." },
   { name: "Playmint", url: "https://playmint.xyz/", what: "Multiplayer games on Solana. Many have their own coin." },
+  { name: "OpenGame", url: "https://opengame.io/", what: "Free browser games from independent creators, and game jams." },
 ];
 
 export function OnChain() {

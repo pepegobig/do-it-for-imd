@@ -7,6 +7,7 @@ import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } fro
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { type Pool, readPool, readRobinhoodGifts } from "./pool.ts";
 import { readSeason } from "./season.ts";
+import { readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
@@ -27,7 +28,7 @@ const PER_HOUR = { quote: 12, name: 10, player: 12 }; // what one visitor may do
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
-interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; built: Built[]; ordersRunning: number; asOf: number }
+interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; built: Built[]; ordersRunning: number; asOf: number }
 const zero = () => Object.fromEntries(GAME_IDS.map((g) => [g, 0])) as Record<string, number>;
 const log = (event: string, data: Record<string, unknown>) => console.log(JSON.stringify({ event, ...data }));
 
@@ -203,7 +204,8 @@ export class Arcade extends DurableObject<Env> {
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
     return { here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
-      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd)), eth: imd(BigInt(snap.pool.eth)) } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), freeLeft: this.freeLeft(), asOf: snap?.asOf ?? 0 };
+      tokensPerImdusd: snap?.token?.per ?? null,
+      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd)), eth: imd(BigInt(snap.pool.eth)), token: snap.token?.held ? imd(BigInt(snap.token.held)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), freeLeft: this.freeLeft(), asOf: snap?.asOf ?? 0 };
   }
 
   private refresh(): Promise<void> {
@@ -217,7 +219,7 @@ export class Arcade extends DurableObject<Env> {
     const keep = async <T>(name: string, get: () => Promise<T>, was: T): Promise<T> => {
       try { return await get(); } catch (e) { log("source_failed", { source: name, error: String(e) }); return was; }
     };
-    const [derby, season, pool, gifts, levels, parks, orders] = await Promise.all([
+    const [derby, season, pool, gifts, token, levels, parks, orders] = await Promise.all([
       keep("derby", async () => {
         const known = kv.get<Totals>("totals") ?? COUNTED;
         const counted = now - (kv.get<number>("countedAt") ?? 0) > COUNT_MS ? await keep("turns", () => addTurns(known), known) : known;
@@ -227,6 +229,7 @@ export class Arcade extends DurableObject<Env> {
       keep("season", () => readSeason(now), old?.season ?? null),
       keep("pool", () => readPool(this.env.FREE_WALLET), old?.pool ?? null),
       keep("gifts", readRobinhoodGifts, old?.gifts ?? "0"),
+      keep("token", () => readToken(old?.token ?? null), old?.token ?? null),
       keep("levels", readLevels, (old?.built ?? []).filter((b) => b.kind === "level")),
       keep("ballparks", () => readBallparks((old?.built ?? []).filter((b) => b.kind === "ballpark")), (old?.built ?? []).filter((b) => b.kind === "ballpark")),
       keep("orders", ordersRunning, old?.ordersRunning ?? 0),
@@ -242,7 +245,7 @@ export class Arcade extends DurableObject<Env> {
       if (facts) Object.assign(b, facts);
     }
     const built = [...levels, ...parks].sort((a, b) => (a.added < b.added ? 1 : -1));
-    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, built, ordersRunning: orders, asOf: Date.now() });
+    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, built, ordersRunning: orders, asOf: Date.now() });
     log("refreshed", { built: built.length, orders, derby: derby !== null, season: season !== null, pool: pool !== null, ms: Date.now() - now });
   }
 }

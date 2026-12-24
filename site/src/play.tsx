@@ -84,7 +84,7 @@ function Details({ game, children }: { game: Game; children: ReactNode }) {
 export function Play() {
   const { game: id } = useParams({ strict: false }) as { game: string };
   const games = useGames(), game = games.find((g) => g.id === id || g.job === id), go = useNavigate();
-  const [round, setRound] = useState(0), [open, setOpen] = useState<"games" | "details" | "yours" | null>(null), [copied, setCopied] = useState(false);
+  const [round, setRound] = useState(0), [open, setOpen] = useState<"games" | "details" | "yours" | "record" | null>(null), [copied, setCopied] = useState(false);
   const state = useArcade(), people = state?.playing[id] ?? 0, add = openAdds(state?.season, Date.now()).find((a) => a.id === id);
   const next = game && nextGame(games, game.id), nextUrl = next && frameUrl(next), nextArt = next?.art;
   usePlaying(game?.id ?? null);
@@ -109,6 +109,7 @@ export function Play() {
         <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} />
         {game.pay && <p className="paybar"><span>Look around here. {game.money}</span><a href={game.pay} target="_blank" rel="noopener">Pay on the official site</a></p>}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
+        {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbors.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} />}
         {open === "details" && <Details game={game}><button type="button" className="button dark" onClick={restart}>Restart</button><button type="button" className="button dark" onClick={() => void share()}>{copied ? "Link copied" : "Share"}</button></Details>}
       </div>
@@ -120,6 +121,7 @@ export function Play() {
         {add || remixable(game)
           ? <button type="button" className="rail-yours" aria-expanded={open === "yours"} onClick={() => setOpen(open === "yours" ? null : "yours")}>{add ? <Icon.Plus /> : <Icon.Remix />}<span>{add?.button ?? "Remix"}</span></button>
           : <Link to="/make" className="rail-yours"><Icon.Plus /><span>Make a game</span></Link>}
+        <button type="button" aria-expanded={open === "record"} onClick={() => setOpen(open === "record" ? null : "record")}><Icon.Record /><span>Record</span><small>soon</small></button>
         <button type="button" className="wide" onClick={() => void share()}><Icon.Share /><span>{copied ? "Link copied" : "Share"}</span></button>
         <button type="button" aria-expanded={open === "details"} onClick={() => setOpen(open === "details" ? null : "details")}><Icon.Info /><span>Details</span></button>
         <p>{people > 0 ? `${people} playing` : ""}</p>

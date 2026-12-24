@@ -9,7 +9,7 @@ const ROBINHOOD_IMD = "0x5F7Bb59365ce557C26dbcAa4EE9d39A4b95B7127";
 const IMDUSD = "0x61aAF8a992A3143e2B0C9cB0030b9fE702854a25", MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11"; // https://imdusd.com/docs
 /** Our own money in the donation wallet, in units of 10^-18. Lower a number when we spend from that wallet for ourselves or move
  *  our own money out of it. A number that is too high hides new donations, a number that is too low shows our money as donated. */
-export const OURS = { ethereum: 3_250_000_000_000_000_000n, robinhood: 4_268_500_000_000_000_000n, eth: 2_223_567_635_563_290n, imdusd: 0n };
+export const OURS = { ethereum: 2_750_000_000_000_000_000n, robinhood: 4_268_500_000_000_000_000n, eth: 2_213_237_687_713_798n, imdusd: 0n };
 
 export interface Pool { ready: string; donated: string; imdusd: string; eth: string; orders: number } // units of 10^-18 as text
 const balanceOf = (who: string) => callData("0x70a08231", BigInt(who));

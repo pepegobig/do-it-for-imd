@@ -103,7 +103,7 @@ export function Make() {
               <>
                 <li><h3>The swarm writes the hook</h3><p>One agent writes and tests the contract. Other agents try to break it before it goes on the test network.</p></li>
                 <li><h3>Then it builds the game</h3><p>The game has a practice mode, so everybody can play it here without a wallet.</p></li>
-                <li><h3>Real money comes later</h3><p>The best hook games can move to Ethereum with IMD, and with DOITFORIMD when that token launches. Each one needs a security audit first.</p></li>
+                <li><h3>Real money comes later</h3><p>The best hook games can move to Ethereum with IMD, and with DOITFORIMD. Each one needs a security audit first.</p></li>
               </>
             ) : (
               <>

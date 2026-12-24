@@ -122,3 +122,10 @@ test("a browser that lost the answer gets its first free order again, and an unc
     assert.deepEqual(calls, ["reserve", "track"]);
   } finally { globalThis.fetch = real; }
 });
+import { poolOf } from "../shared/token.ts";
+test("a pool's two tokens are in the order that Uniswap needs", () => {
+  const low = "0x326acbb06887a7cb48d83a893a925e0fbdc7a2a8", high = "0xf326acbb06887a7cb48d83a893a925e0fbdc7a2a";
+  assert.equal(poolOf(low).currency0, low);
+  assert.equal(poolOf(high).currency1, high);
+  assert.equal(poolOf(low).fee, 12_500);
+});

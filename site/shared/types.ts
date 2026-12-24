@@ -48,7 +48,8 @@ export interface State {
   season: Season | null;
   built: Built[];
   ordersRunning: number;
-  pool: { total: string; imdusd: string; eth: string } | null; // for players: IMD (with the players' wallet), and donated imdUSD and ETH
+  pool: { total: string; imdusd: string; eth: string; token: string | null } | null; // for players: IMD (with the players' wallet), and imdUSD, ETH and DOITFORIMD from donations and swaps
+  tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
   clicks: { today: number }; // clicks on the homepage button since 00:00 UTC
   freeLeft: number; // free orders that the shared wallet still pays for today
