@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "do-it-for-imd",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/g/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "ARCADE", "class_name": "Arcade" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arcade"] }],
+  "vars": { "FREE_WALLET": "0xd35Fed78f295Ae87fBf705C1b405C6c14aa31676" },
+  "observability": { "enabled": true }
+}

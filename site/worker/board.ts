@@ -1,0 +1,48 @@
+// The weekly leaderboard. A player is a random id that the browser made. Only its hash is stored, with a name.
+// A play counts after the game has been open for 40 seconds, and each game counts once in 30 minutes.
+import type { Board } from "../shared/types.ts";
+
+const DAY = 86_400_000, MONDAY = 4 * DAY; // 1970-01-05 was a Monday
+export const weekOf = (now: number) => Math.floor((now - MONDAY) / (7 * DAY));
+export const weekEnd = (now: number) => (weekOf(now) + 1) * 7 * DAY + MONDAY;
+const HOW = ["Quick", "Quiet", "Brave", "Sleepy", "Lucky", "Tiny", "Bold", "Sunny", "Sneaky", "Fuzzy", "Mighty", "Cosmic", "Salty", "Dizzy", "Jolly", "Rusty"];
+const WHO = ["Otter", "Frog", "Hamster", "Fox", "Badger", "Moose", "Gecko", "Panda", "Heron", "Lynx", "Mole", "Newt", "Raven", "Squid", "Toad", "Yak"];
+/** A friendly name for a player who has not chosen one. */
+export const defaultName = (id: string) => `${HOW[parseInt(id.slice(0, 2), 16) % HOW.length]} ${WHO[parseInt(id.slice(2, 4), 16) % WHO.length]} ${parseInt(id.slice(4, 8), 16) % 100}`;
+const BAD = /n[i1]gg|f[a4]gg|k[i1]ke|r[a4]pe|h[i1]tler|n[a4]z[i1]|c[u*]nt|f[u*]ck|sh[i1]t|wh[o0]re|sl[u*]t|p[o0]rn|ped[o0]|admin|moderator|official|doitforimd/i;
+export const goodName = (v: unknown) => {
+  const name = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  return /^[A-Za-z0-9][A-Za-z0-9 _.-]{1,19}$/.test(name) && !BAD.test(name.replace(/[ _.-]/g, "")) ? name : null;
+};
+/** The name of a visitor's game in the list of games. It comes from other people, so it is cut, cleaned and checked. */
+export const listName = (v: unknown) => {
+  const name = typeof v === "string" ? v.replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/[^\p{L}\p{N} .,:!?&'+-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 36).trim() : "";
+  return name.length > 1 && !BAD.test(name.replace(/[^A-Za-z0-9]/g, "")) ? name : "A new game";
+};
+
+export function setUp(sql: SqlStorage) {
+  sql.exec("CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS weekly (week INTEGER, player TEXT, game TEXT, plays INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (week, player, game))");
+}
+/** True when this player is on this week's board already. */
+export const isPlayer = (sql: SqlStorage, now: number, player: string) => sql.exec("SELECT 1 FROM weekly WHERE week = ? AND player = ? LIMIT 1", weekOf(now), player).toArray().length > 0;
+export function addTime(sql: SqlStorage, now: number, player: string, game: string, seconds: number, play: boolean) {
+  sql.exec("INSERT INTO weekly VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET plays = plays + excluded.plays, seconds = seconds + excluded.seconds", weekOf(now), player, game, play ? 1 : 0, Math.round(seconds));
+}
+const MAX_NAMES = 20_000;
+/** Stores a player's name. When the table is full, names of players without a play in the last weeks make room. */
+export function setName(sql: SqlStorage, player: string, name: string) {
+  if (sql.exec<{ n: number }>("SELECT COUNT(*) n FROM players").one().n >= MAX_NAMES) sql.exec("DELETE FROM players WHERE id NOT IN (SELECT player FROM weekly WHERE plays > 0)");
+  if (sql.exec<{ n: number }>("SELECT COUNT(*) n FROM players").one().n < 2 * MAX_NAMES) sql.exec("INSERT INTO players VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name", player, name);
+}
+export function readBoard(sql: SqlStorage, now: number, me: string | null): Board {
+  const week = weekOf(now);
+  sql.exec("DELETE FROM weekly WHERE week < ?", week - 8);
+  const rows = [...sql.exec<{ player: string; plays: number; games: number; seconds: number; name: string | null }>(
+    "SELECT w.player, SUM(plays) plays, SUM(plays > 0) games, SUM(seconds) seconds, p.name FROM weekly w LEFT JOIN players p ON p.id = w.player WHERE week = ? GROUP BY w.player HAVING SUM(plays) > 0 ORDER BY plays DESC, games DESC, seconds DESC LIMIT 500", week)];
+  const players = rows.map((r, i) => ({ rank: i + 1, name: r.name ?? defaultName(r.player), plays: r.plays, games: r.games, minutes: Math.round(r.seconds / 60), me: r.player === me }));
+  const games = [...sql.exec<{ game: string; plays: number; minutes: number }>(
+    "SELECT game, SUM(plays) plays, SUM(seconds) / 60 minutes FROM weekly WHERE week = ? GROUP BY game HAVING SUM(plays) > 0 ORDER BY plays DESC, minutes DESC LIMIT 10", week)];
+  const name = me ? [...sql.exec<{ name: string }>("SELECT name FROM players WHERE id = ?", me)][0]?.name ?? defaultName(me) : null;
+  return { players: players.slice(0, 50), me: players.find((p) => p.me) ?? null, name, games, people: rows.length, endsAt: weekEnd(now) };
+}

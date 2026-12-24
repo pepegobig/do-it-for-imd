@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "do-it-for-imd-games",
+  "main": "worker/own.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "GAMES": "feed-squeek pepes-armed" },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,57 @@
+import "@fontsource/dela-gothic-one/latin-400.css";
+import "@fontsource-variable/familjen-grotesk/wght.css";
+import "@fontsource-variable/martian-mono/wght.css";
+import "@fontsource/sniglet/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "./styles.css";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, RouterProvider } from "@tanstack/react-router";
+import { createRoot } from "react-dom/client";
+import { ArcadeProvider, useArcade } from "./arcade.tsx";
+import { Home } from "./home.tsx";
+import { Leaderboard } from "./board.tsx";
+import { Made, Make, Remix } from "./make.tsx";
+import { OnChain } from "./onchain.tsx";
+import { Play } from "./play.tsx";
+
+export const NotFound = () => (
+  <header className="intro"><h1>Nothing here</h1><p>This page does not exist. <Link to="/">Go to the arcade</Link></p></header>
+);
+
+function Shell() {
+  const state = useArcade();
+  return (
+    <ArcadeProvider>
+      <a className="skip" href="#main">Skip to the games</a>
+      <nav className="top" aria-label="Main">
+        <Link to="/" className="mark">Do It For IMD</Link>
+        <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/onchain">On-chain</Link></span>
+        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/onchain"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
+      </nav>
+      <main id="main"><Outlet /></main>
+      <footer className="foot">
+        <p>Every game here is built with the <a href="https://imd.fun/" target="_blank" rel="noopener">IMD swarm</a>.</p>
+        <p><Link to="/">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/onchain">On-chain</Link></p>
+      </footer>
+    </ArcadeProvider>
+  );
+}
+
+const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path, component });
+const router = createRouter({
+  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/remix/$game", Remix), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/onchain", OnChain), createRoute({
+    getParentRoute: () => root, path: "/make", component: Make,
+    validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level" } => (q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}),
+  }), createRoute({
+    getParentRoute: () => root, path: "/levels", beforeLoad: () => { throw redirect({ to: "/make", search: { kind: "level" } }); }, // the address of the old level page
+  }), createRoute({
+    getParentRoute: () => root, path: "/play/$game", component: Play,
+  })]),
+  scrollRestoration: true,
+});
+
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>,
+);

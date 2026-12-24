@@ -1,0 +1,7 @@
+{
+  "name": "do-it-for-imd-made",
+  "main": "made.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "services": [{ "binding": "ARCADE", "service": "do-it-for-imd" }]
+}
