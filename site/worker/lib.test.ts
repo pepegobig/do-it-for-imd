@@ -129,3 +129,22 @@ test("a pool's two tokens are in the order that Uniswap needs", () => {
   assert.equal(poolOf(high).currency1, high);
   assert.equal(poolOf(low).fee, 12_500);
 });
+import { isRead, plain, refusal, WALLET_RULES } from "../shared/wallet-rules.ts";
+test("a game may use only its own contracts with the visitor's wallet", () => {
+  const rule = WALLET_RULES.swarmvent!, own = rule.contracts[0]!, imd = rule.tokens[0]!, bad = "0x" + "b".repeat(40), pad = (a: string) => a.slice(2).padStart(64, "0"), much = "f".repeat(64);
+  assert.equal(refusal(rule, { to: own, data: "0x12345678" }), null);
+  assert.equal(refusal(rule, { to: own.toUpperCase().replace("0X", "0x"), data: "0x" }), null);
+  assert.equal(refusal(rule, { to: imd, data: "0x095ea7b3" + pad(own) + much }), null);
+  for (const [what, call] of Object.entries({
+    "approval for somebody else": { to: imd, data: "0x095ea7b3" + pad(bad) + much }, "a token transfer": { to: imd, data: "0xa9059cbb" + pad(bad) + much },
+    "dirty upper bytes in the spender": { to: imd, data: "0x095ea7b3" + "1".repeat(24) + own.slice(2) + much }, "extra data after an approval": { to: imd, data: "0x095ea7b3" + pad(own) + much + "00" },
+    "another contract": { to: bad, data: "0x" }, "plain ETH": { to: bad, value: "0x1" }, "no address": { data: "0x6000" }, "two different payloads": { to: own, data: "0x", input: "0x12" }, "an odd value": { to: own, value: 5 }, nothing: null,
+  })) assert.notEqual(refusal(rule, call), null, what);
+  const derby = WALLET_RULES["swarm-derby"]!;
+  assert.equal(refusal(derby, { to: bad, value: "0x71afd498d0000" }), null); // 0.002 ETH for the quick-swing key
+  assert.notEqual(refusal(derby, { to: bad, value: "0x71afd498d0001" }), null);
+  assert.notEqual(refusal(derby, { to: bad, value: "0x1", data: "0x00" }), null);
+  assert.notEqual(refusal(WALLET_RULES["pepes-armed"]!, { to: own, data: "0x" }), null);
+  for (const m of ["eth_sign", "personal_sign", "eth_signTypedData_v4", "eth_sendRawTransaction", "wallet_watchAsset"]) assert.equal(isRead(m), false, m);
+  assert.deepEqual(plain({ to: own, data: "0x12", value: "0x1", maxFeePerGas: "0xffffffffffff", authorizationList: [{}], type: "0x4", nonce: "0x0" }), { to: own, data: "0x12", value: "0x1" });
+});

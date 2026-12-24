@@ -1,4 +1,5 @@
 // The visitor's wallet: 0.5 IMD on Ethereum, paid straight to IMD (x402 v2, "exact" scheme over Permit2).
+import type { Receipt } from "../shared/uniswap.ts";
 import { IMD, type Offer, PERMIT2, PRICE, signOrder, WalletError } from "../shared/x402.ts";
 
 interface Provider { request(a: { method: string; params?: unknown[] }): Promise<unknown> }
@@ -32,7 +33,6 @@ export async function funds(account: string) {
 }
 /** Allows Permit2 to move exactly one payment. The wallet pays a small network fee in ETH. */
 export const allow = (account: string) => sent([{ from: account, to: IMD, data: "0x095ea7b3" + pad(PERMIT2) + pad(PRICE) }]);
-export interface Receipt { status: string; logs: { address: string; topics: string[]; data: string }[] }
 /** Sends a transaction and waits until Ethereum has it. `keep` gets its hash first, so that a slow transaction is not sent twice. */
 export async function sent(params: unknown[], keep?: (hash: string) => void): Promise<Receipt> {
   const hash = await ask<string>("eth_sendTransaction", params);

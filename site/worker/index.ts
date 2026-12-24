@@ -7,6 +7,7 @@ import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } fro
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { type Pool, readPool, readRobinhoodGifts } from "./pool.ts";
 import { readSeason } from "./season.ts";
+import { claimFees, type FreeSwap, freeSwap } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { freeOrder } from "./free.ts";
@@ -21,10 +22,11 @@ const COUNT_MS = 10 * 60_000; // how often new Swarm Derby turns are counted
 const PLAY_AGAIN_MS = 30 * 60_000; // one visitor counts as one play of a game in this time
 const COUNTS_AFTER_MS = 40_000; // a play counts for the leaderboard after this time
 const FREE_A_DAY = 3; // free orders for all visitors together, each 0.5 IMD. One visitor gets one a day.
+const FREE_SWAPS_A_DAY = 20; // free swaps for all visitors together. One visitor gets one a day. Each costs the pot a network fee and 1.25%
 const CLICKS_A_DAY = 5000; // clicks on the homepage button that count for one visitor
 const TABS_PER_VISITOR = 16; // people behind one address count as one visitor, so leave room for a household
 const MAX_VISITORS = 20_000;
-const PER_HOUR = { quote: 12, name: 10, player: 12 }; // what one visitor may do in an hour; IMD counts every quote against this Worker
+const PER_HOUR = { quote: 12, name: 10, player: 12, swap: 8 }; // what one visitor may do in an hour; IMD counts every quote against this Worker
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
@@ -45,6 +47,7 @@ export class Arcade extends DurableObject<Env> {
       "tabs (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, game TEXT, since INTEGER NOT NULL, counted INTEGER NOT NULL)",
       "recent (id TEXT PRIMARY KEY, at INTEGER NOT NULL)", "quotes (visitor TEXT NOT NULL, at INTEGER NOT NULL)",
       "orders (id TEXT PRIMARY KEY, token TEXT NOT NULL, at INTEGER NOT NULL, slot INTEGER, job TEXT, done INTEGER NOT NULL DEFAULT 0)", // paid here, or perhaps paid
+      "free_swaps (slot INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER NOT NULL, visitor TEXT NOT NULL, hash TEXT)",
       "offers (id TEXT PRIMARY KEY, token TEXT NOT NULL, at INTEGER NOT NULL)", // quotes made here that a visitor may still pay
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
@@ -92,6 +95,47 @@ export class Arcade extends DurableObject<Env> {
   rename(player: string, name: string): Board {
     setName(this.ctx.storage.sql, player, name);
     return this.board(player);
+  }
+
+  // ── the players' wallet on Ethereum ──
+  private line: Promise<unknown> = Promise.resolve();
+  /** One transaction after the other, so that two never use the same number. */
+  private inLine<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.line.then(work, work);
+    this.line = next.catch(() => {});
+    return next;
+  }
+  private freeSwaps(): State["freeSwaps"] {
+    const used = this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM free_swaps WHERE day = ?", dayOf(Date.now())).one().n, snap = this.snapshot(), pot = snap?.pool?.pot, per = BigInt(snap?.token?.per ?? 0);
+    const left = pot && BigInt(pot.eth) > 100_000_000_000_000n ? Math.max(0, FREE_SWAPS_A_DAY - used) : 0; // 0.0001 ETH for the network fee
+    return { left, buy: left > 0 && BigInt(pot!.imdusd) >= 10n ** 18n, sell: left > 0 && per > 0n && BigInt(pot!.token) >= per * 10n ** 18n };
+  }
+  /** Swaps once for a visitor without a wallet, with donated money. What it brings stays in the pot. */
+  async swapForFree(visitor: string, back: boolean): Promise<FreeSwap | { problem: string; status: number }> {
+    const day = dayOf(Date.now()), sql = this.ctx.storage.sql;
+    if (!this.env.FREE_KEY) return { problem: "free swaps are closed right now.", status: 422 };
+    if (sql.exec("SELECT 1 FROM free_swaps WHERE day = ? AND visitor = ?", day, visitor).toArray().length) return { problem: "you had your free swap today. come back tomorrow, or use your own wallet.", status: 422 };
+    if (this.freeSwaps().left < 1) return { problem: "today's free swaps are gone. come back tomorrow, or donate.", status: 422 };
+    const { slot } = sql.exec<{ slot: number }>("INSERT INTO free_swaps (day, visitor) VALUES (?, ?) RETURNING slot", day, visitor).one();
+    try {
+      const done = await this.inLine(() => freeSwap(this.env.FREE_KEY!, back, (hash) => sql.exec("UPDATE free_swaps SET hash = ? WHERE slot = ?", hash, slot)));
+      log("free_swap", { ...done });
+      this.ctx.waitUntil(this.refresh());
+      return done;
+    } catch (e) {
+      // Nothing was swapped, so the visitor may try again. A swap that Ethereum refused cost a fee, so it still counts for the day.
+      sql.exec("DELETE FROM free_swaps WHERE slot = ? AND (hash IS NULL OR ?)", slot, e instanceof OrderError && e.status === 503 ? 1 : 0);
+      sql.exec("UPDATE free_swaps SET visitor = '' WHERE slot = ?", slot);
+      const known = e instanceof OrderError;
+      log("free_swap_failed", { problem: known ? e.problem : "unknown", detail: String(known ? e.detail : e).slice(0, 500) });
+      return { problem: known ? e.problem : "that did not work. please try again.", status: known ? e.status : 503 };
+    }
+  }
+  /** Runs every ten minutes, also when nobody is here: follows the orders, and collects the 1% of the trades. */
+  async tick() {
+    await this.refresh();
+    if (!this.env.FREE_KEY) return;
+    try { const got = await this.inLine(() => claimFees(this.env.FREE_KEY!, this.snapshot()?.token?.per ?? null)); if (got) log("fees_claimed", got); } catch (e) { log("claim_failed", { error: String(e).slice(0, 500) }); }
   }
 
   private clicks(): State["clicks"] {
@@ -205,7 +249,7 @@ export class Arcade extends DurableObject<Env> {
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
     return { here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
       tokensPerImdusd: snap?.token?.per ?? null,
-      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd)), eth: imd(BigInt(snap.pool.eth)), token: snap.token?.held ? imd(BigInt(snap.token.held)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), freeLeft: this.freeLeft(), asOf: snap?.asOf ?? 0 };
+      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), freeSwaps: this.freeSwaps(), freeLeft: this.freeLeft(), asOf: snap?.asOf ?? 0 };
   }
 
   private refresh(): Promise<void> {
@@ -289,6 +333,14 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (typeof n !== "number" || !Number.isInteger(n) || n < 1) return answer({ error: "bad_request" }, 400);
     return answer(await arcade.click(await visitorOf(request), Math.min(n, 60)));
   }
+  if (path === "/api/swap/free" && request.method === "POST") {
+    if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "free swaps work only on this site." }, 403);
+    const body = await read(request, 200), visitor = await visitorOf(request);
+    if (typeof body?.back !== "boolean") return answer({ problem: "choose what to swap first." }, 400);
+    if (!(await arcade.may("swap", visitor))) return answer({ problem: "that is a lot of tries. please wait an hour." }, 429);
+    const done = await arcade.swapForFree(visitor, body.back);
+    return "problem" in done ? answer({ problem: done.problem }, done.status) : answer(done);
+  }
   const job = /^\/api\/job\/([^/]+)$/.exec(path);
   if (job && request.method === "GET") return (await arcade.knows(job[1]!)) ? answer(await jobView(job[1]!)) : answer({ problem: "This order was not made here." }, 404);
   const known = /^\/api\/known\/([^/]+)$/.exec(path); // asked by the host of visitor games (../../play/made.js)
@@ -334,6 +386,7 @@ async function read(request: Request, max: number): Promise<Record<string, unkno
 }
 
 export default {
+  async scheduled(_event, env) { await env.ARCADE.get(env.ARCADE.idFromName("arcade")).tick(); },
   async fetch(request, env) {
     const url = new URL(request.url);
     try {

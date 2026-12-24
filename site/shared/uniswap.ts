@@ -1,0 +1,32 @@
+// The calls for one swap in a Uniswap v4 pool: the quoter's question and the Universal Router's transaction. The page uses them for a
+// visitor's wallet (../src/swap.ts) and the Worker for the free swaps (../worker/purse.ts).
+import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem/utils";
+import type { PoolKey } from "./token.ts";
+
+export type Hex = `0x${string}`;
+const KEY = "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }";
+export const abi = parseAbi([
+  KEY, "struct Quote { PoolKey poolKey; bool zeroForOne; uint128 exactAmount; bytes hookData; }",
+  "function quoteExactInputSingle(Quote params) returns (uint256 amountOut, uint256 gasEstimate)",
+  "function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)", "function approve(address, uint256) returns (bool)",
+  "function execute(bytes commands, bytes[] inputs, uint256 deadline) payable",
+]);
+export const quoteCall = (poolKey: PoolKey, zeroForOne: boolean, exactAmount: bigint) => encodeFunctionData({ abi, functionName: "quoteExactInputSingle", args: [{ poolKey, zeroForOne, exactAmount, hookData: "0x" }] });
+export const quoteAnswer = (data: Hex) => decodeFunctionResult({ abi, functionName: "quoteExactInputSingle", data })[0];
+export const balanceCall = (who: string) => encodeFunctionData({ abi, functionName: "balanceOf", args: [who as Hex] });
+
+/** One exact-input swap that settles all and takes all, after an optional Permit2 permit. It brings at least `least` or it fails. */
+export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, least: bigint, deadline: bigint, permit?: Hex): Hex {
+  const [input, output] = zeroForOne ? [key.currency0, key.currency1] : [key.currency1, key.currency0], pair = parseAbiParameters("address, uint256");
+  const swap = encodeAbiParameters(parseAbiParameters(["Swap s", "struct Swap { PoolKey poolKey; bool zeroForOne; uint128 amountIn; uint128 amountOutMinimum; bytes hookData; }", KEY]),
+    [{ poolKey: key, zeroForOne, amountIn: amount, amountOutMinimum: least, hookData: "0x" }]);
+  const v4 = encodeAbiParameters(parseAbiParameters("bytes, bytes[]"), ["0x060c0f", [swap, encodeAbiParameters(pair, [input, amount]), encodeAbiParameters(pair, [output, least])]]); // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL
+  // PERMIT2_PERMIT, V4_SWAP. The permit may fail (0x80): when somebody else sent it first, it is already in force.
+  return encodeFunctionData({ abi, functionName: "execute", args: permit ? ["0x8a10", [permit, v4], deadline] : ["0x10", [v4], deadline] });
+}
+
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+export interface Receipt { status: string; logs: { address: string; topics: string[]; data: string }[] }
+/** How much of `token` a transaction brought to `who`. It is in the receipt, so nothing after a confirmed swap can make it look like a failure. */
+export const arrived = ({ logs }: Receipt, token: string, who: string) =>
+  logs.filter((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === TRANSFER && BigInt(l.topics[2] ?? 0) === BigInt(who)).reduce((sum, l) => sum + BigInt(l.data), 0n);

@@ -4,7 +4,7 @@ import { multicall, multicallAnswers } from "./lib.ts";
 
 export const ROBINHOOD_LOGS = "https://rpc.mainnet.chain.robinhood.com"; // the only one with log queries over 100 blocks
 export const ROBINHOOD = ["https://robinhood.drpc.org", "https://robinhood-rpc.publicnode.com", ROBINHOOD_LOGS];
-export const ETHEREUM = ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://1rpc.io/eth"];
+export const ETHEREUM = ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://rpc.mevblocker.io/fast", "https://ethereum.public.blockpi.network/v1/rpc/public"];
 
 export async function rpc<T>(servers: string[], method: string, params: unknown[]): Promise<T> {
   const failed: string[] = [];

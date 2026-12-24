@@ -3,7 +3,7 @@
 // The arcade's own policy (frame-src in ../site/public/_headers) keeps a game from filling its frame with another site, and a
 // direct visit goes to the arcade. A hook game may only read the Sepolia test network, without a wallet.
 // Only orders that were sent from the arcade are shown: its Worker knows them (service binding ARCADE).
-import { badPath, FRAMES, NO_WALLET, text } from "./shared.js";
+import { badPath, FRAMES, NO_WALLET, SITE, text } from "./shared.js";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, LABEL = /^[a-z0-9-]{1,63}$/;
 const MADE = /^Do It For IMD (?:game|remix) order\n/, HOOK = "Do It For IMD hook game order";
@@ -24,7 +24,6 @@ async function label(id, hook) {
   return j && MADE.test(j.objective ?? "") && j.state === "completed" && ["pinned", "named"].includes(j.site?.status) && LABEL.test(j.site.label ?? "") ? j.site.label : null;
 }
 
-const SITE = "https://do-it-for-imd.swarmderby.workers.dev";
 const seen = new Map(); // order -> when the arcade said that it knows it
 async function known(env, id) {
   if (Date.now() - (seen.get(id) ?? 0) < 600_000) return true;

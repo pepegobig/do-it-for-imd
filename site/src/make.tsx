@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ADDS, findGame, MADE_HOST, openAdds, remixable } from "../shared/catalog.ts";
+import { findGame, MADE_HOST, openAdds, remixable } from "../shared/catalog.ts";
 import { count, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { ORDER_PRICE } from "./games.ts";
@@ -59,7 +59,7 @@ export function Make() {
   const [idea, setIdea] = useState(""), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!);
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
-  const choose = (kind?: "hook" | "level") => { setError(""); void go({ to: "/make", search: kind ? { kind } : {}, replace: true, resetScroll: false }); };
+  const choose = (kind?: "hook") => { setError(""); void go({ to: "/make", search: kind ? { kind } : {}, replace: true, resetScroll: false }); };
   const mine = savedOrders(), hook = type === "hook";
   function order(how: typeof pay) {
     if (idea.trim().length < 20) return setError(hook ? "Tell us what the game is, and what a swap does in it." : "Tell us a bit more about the game: what the player does, and how a round ends.");
@@ -69,24 +69,19 @@ export function Make() {
   return (
     <>
       <header className="intro">
-        <h1>Make a game</h1>
-        <p>Choose a kind of game and say what you want to play. The IMD swarm builds it, and you play it here.</p>
+        <h1>{type === "level" ? "Add a level" : "Make a game"}</h1>
+        <p>{type === "level" ? "Describe a room for Feed Squeek and choose the weapon. The IMD swarm builds the level." : "Choose a kind of game and say what you want to play. The IMD swarm builds it, and you play it here."}</p>
       </header>
       <form onSubmit={(e) => e.preventDefault()} noValidate>
-        <fieldset className="kinds">
+        {type !== "level" && <fieldset className="kinds">
           <legend className="sr">Kind of game</legend>
           <label><input type="radio" name="kind" checked={!hook} onChange={() => choose()} />
-            <b>A game with levels</b><span>Make a new one, or add a level to a game that is here. The swarm can always build more levels.</span><small>A new game usually takes 45 minutes to 2 hours, a level a few minutes</small></label>
+            <b>A game with levels</b><span>Free to play and made to grow: its levels are built so that the swarm can add more.</span><small>Usually 45 minutes to 2 hours</small></label>
           <label><input type="radio" name="kind" checked={hook} onChange={() => choose("hook")} />
             <b>A game with a v4 hook</b><span>The game lives inside a Uniswap v4 trading pool, so every swap is a move. It starts on a test network with test money.</span><small>Usually 2 to 4 hours</small></label>
-        </fieldset>
+        </fieldset>}
         <div className="order">
           <div className="sheet">
-            {!hook && (
-              <div className="for"><b>What do you want to make?</b>
-                <p className="chips"><button type="button" aria-pressed={type === "game"} onClick={() => choose()}>A new game</button>{ADDS.filter((a) => a.to === "levels").map((a) => <button key={a.id} type="button" aria-pressed={type === "level"} onClick={() => choose("level")}>A level for {findGame(a.id)!.name}</button>)}</p>
-              </div>
-            )}
             {type === "level" ? <LevelOrder orders={orders} /> : <>
             <label>{hook ? "Your idea, and what a swap does in it" : "Your idea, and what a level changes"}
               <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6}
@@ -116,7 +111,7 @@ export function Make() {
           </ol>
         </div>
       </form>
-      <LevelReady />
+      {type !== "level" && <LevelReady />}
       {mine.length > 0 && (
         <section className="block">
           <div className="head"><h2>Your orders</h2></div>

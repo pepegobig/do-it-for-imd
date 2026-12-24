@@ -17,7 +17,6 @@ export interface Game {
   source: string; // the code, or for live and official games the builder's own page
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
-  pay?: string; // a live page that takes payments: people pay on this official page, never in the frame
 }
 /** Games that anybody can add something to today, by name. */
 export interface Add {
@@ -27,14 +26,14 @@ export interface Add {
   what: string;
   price: string;
   action: string;
-  to: "levels" | "game" | "official"; // the order page, the game itself, or the builder's page where people pay
+  to: "levels" | "game"; // the order page, or the game itself
 }
 export const ADDS: Add[] = [
-  { id: "changeme", button: "Change it", title: "Change this website", what: "Make a wish, and the swarm changes the site for everybody.", price: "From 0.1 IMD on Ethereum, paid on the builder's site", action: "Make a wish", to: "official" },
+  { id: "changeme", button: "Change it", title: "Change this website", what: "Make a wish, and the swarm changes the site for everybody.", price: "From 0.1 IMD on Ethereum", action: "Make a wish", to: "game" },
   { id: "feed-squeek", button: "Levels and remix", title: "Add a level", what: "Describe a room and choose the weapon. The swarm builds the level.", price: "0.5 IMD, or your free order of the day", action: "Order a level", to: "levels" },
-  { id: "christmas-tree", button: "Add a wish", title: "Hang an ornament", what: "Your wish becomes an ornament on the tree that everybody shares.", price: "From 0.001 ETH, paid on the builder's site. No refunds.", action: "Hang a wish", to: "official" },
+  { id: "christmas-tree", button: "Add a wish", title: "Hang an ornament", what: "Your wish becomes an ornament on the tree that everybody shares.", price: "From 0.001 ETH. No refunds.", action: "Hang a wish", to: "game" },
   { id: "swarm-derby", button: "Levels and remix", title: "Add a ballpark", what: "Win tomorrow's ballpark: you name the creature at bat and the stadium. The swarm draws both.", price: "A daily auction in the game, from 2 IMD on Robinhood Chain. Press Auction there.", action: "Bid in the game", to: "game" },
-  { id: "swarmvent", button: "Add a word", title: "Add a word to today's door", what: "The swarm turns everybody's words into one piece of art behind the door.", price: "From 0.1 IMD on Ethereum, paid on the builder's site", action: "Add a word", to: "official" },
+  { id: "swarmvent", button: "Add a word", title: "Add a word to today's door", what: "The swarm turns everybody's words into one piece of art behind the door.", price: "From 0.1 IMD on Ethereum", action: "Add a word", to: "game" },
 ];
 /** What people can add to today. The calendar and the tree close with the season. */
 export const openAdds = (season: Season | null | undefined, now: number) => ADDS.filter((a) =>
@@ -52,7 +51,7 @@ export const EARLY = ["d7037359-8ff8-48fe-b593-5da8637c4c42", "6b4f364f-8035-41b
 const launch = (name: string) => `https://github.com/identity-md-launches/${name}`;
 const live = (id: string, name: string, line: string, source: string, controls = "Follow the keys shown in the game."): Game =>
   ({ id, kind: "live", name, line, controls, money: "Free to play.", art: `/art/${id}.webp`, source });
-const paid = (id: string, name: string, line: string, source: string, money: string): Game => ({ ...live(id, name, line, source, "Look around in the frame."), money, pay: source });
+const paid = (id: string, name: string, line: string, source: string, money: string): Game => ({ ...live(id, name, line, source, "Connect your wallet in the page to take part."), money });
 const guest = (id: string, name: string, line: string, controls: string, repo: string): Game =>
   ({ id, kind: "guest", name, line, controls, money: "Free to play. No wallet needed.", art: `/art/${id}.webp`, source: launch(repo) });
 

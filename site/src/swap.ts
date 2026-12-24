@@ -1,44 +1,23 @@
 // Swaps imdUSD and DOITFORIMD in their Uniswap v4 pool, from the visitor's wallet through Uniswap's Universal Router. The router
 // may take exactly this swap's amount, by a Permit2 signature that ends after 20 minutes. Loaded only when somebody swaps.
 import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem/utils";
+import { abi, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, type Receipt, routerCall } from "../shared/uniswap.ts";
 import { IMDUSD, type PoolKey, poolOf, QUOTER, ROUTER } from "../shared/token.ts";
 import { PERMIT2, WalletError } from "../shared/x402.ts";
-import { ask, connect, type Receipt, sent } from "./wallet.ts";
+import { ask, connect, sent } from "./wallet.ts";
 
-type Hex = `0x${string}`;
-const abi = parseAbi([
-  "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
-  "struct Quote { PoolKey poolKey; bool zeroForOne; uint128 exactAmount; bytes hookData; }",
-  "function quoteExactInputSingle(Quote params) returns (uint256 amountOut, uint256 gasEstimate)",
-  "function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)", "function approve(address, uint256) returns (bool)",
-  "function execute(bytes commands, bytes[] inputs, uint256 deadline) payable",
-]);
 const permit2 = parseAbi(["function allowance(address, address, address) view returns (uint160 amount, uint48 expiration, uint48 nonce)"]);
-const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const SLIPPAGE_BPS = 300n; // the pool is small, and other swaps may come first
 const APPROVE_TIMES = 20n; // one approval covers this many swaps of the same size
 
 const call = (to: string, data: Hex, from?: string) => ask<Hex>("eth_call", [{ to, data, ...(from ? { from } : {}) }, "latest"]);
-const balanceOf = async (token: string, who: Hex) => decodeFunctionResult({ abi, functionName: "balanceOf", data: await call(token, encodeFunctionData({ abi, functionName: "balanceOf", args: [who] })) });
+const balanceOf = async (token: string, who: Hex) => decodeFunctionResult({ abi, functionName: "balanceOf", data: await call(token, balanceCall(who)) });
 
-async function quote(key: PoolKey, zeroForOne: boolean, exactAmount: bigint): Promise<bigint> {
-  const data = encodeFunctionData({ abi, functionName: "quoteExactInputSingle", args: [{ poolKey: key, zeroForOne, exactAmount, hookData: "0x" }] });
-  return decodeFunctionResult({ abi, functionName: "quoteExactInputSingle", data: await call(QUOTER, data) })[0];
-}
-
-/** The router call: Permit2 permit, then one exact-input swap that settles all and takes all. */
-export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, least: bigint, permit: { expiration: number; nonce: number; deadline: bigint; signature: Hex }, deadline: bigint): Hex {
-  const [input, output] = zeroForOne ? [key.currency0, key.currency1] : [key.currency1, key.currency0];
-  const swap = encodeAbiParameters(parseAbiParameters([
-    "Swap s", "struct Swap { PoolKey poolKey; bool zeroForOne; uint128 amountIn; uint128 amountOutMinimum; bytes hookData; }",
-    "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
-  ]), [{ poolKey: key, zeroForOne, amountIn: amount, amountOutMinimum: least, hookData: "0x" }]);
-  const pair = parseAbiParameters("address, uint256");
-  const v4 = encodeAbiParameters(parseAbiParameters("bytes, bytes[]"), ["0x060c0f", [swap, encodeAbiParameters(pair, [input, amount]), encodeAbiParameters(pair, [output, least])]]); // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL
-  const allow = encodeAbiParameters(parseAbiParameters(["Permit p, bytes signature", "struct Details { address token; uint160 amount; uint48 expiration; uint48 nonce; }", "struct Permit { Details details; address spender; uint256 sigDeadline; }"]),
-    [{ details: { token: input, amount, expiration: permit.expiration, nonce: permit.nonce }, spender: ROUTER, sigDeadline: permit.deadline }, permit.signature]);
-  return encodeFunctionData({ abi, functionName: "execute", args: ["0x8a10", [allow, v4], deadline] }); // PERMIT2_PERMIT, V4_SWAP. The permit may fail (0x80): when somebody else sent it first, it is already in force
-}
+const quote = async (key: PoolKey, zeroForOne: boolean, amount: bigint) => quoteAnswer(await call(QUOTER, quoteCall(key, zeroForOne, amount)));
+/** The router's first command: Permit2 lets it take exactly this swap's amount. */
+const permitInput = (token: string, amount: bigint, until: number, nonce: number, signature: Hex) =>
+  encodeAbiParameters(parseAbiParameters(["Permit p, bytes signature", "struct Details { address token; uint160 amount; uint48 expiration; uint48 nonce; }", "struct Permit { Details details; address spender; uint256 sigDeadline; }"]),
+    [{ details: { token: token as Hex, amount, expiration: until, nonce }, spender: ROUTER, sigDeadline: BigInt(until) }, signature]);
 
 const names = (list: string) => list.split(",").map((f) => { const [type, name] = f.trim().split(" "); return { name: name!, type: type! }; });
 const permitMessage = (token: string, amount: bigint, expiration: number, nonce: number, deadline: bigint) => ({
@@ -56,10 +35,6 @@ interface Last { hash: string; account: Hex; output: string; until: number }
 const open = (): Last[] => { try { return (JSON.parse(localStorage.getItem(LAST) ?? "[]") as Last[]) ?? []; } catch { return []; } };
 const save = (list: Last[]) => { try { localStorage.setItem(LAST, JSON.stringify(list)); } catch { /* private window */ } };
 const forget = (hash: string) => save(open().filter((l) => l.hash !== hash));
-/** What arrived is in the receipt, so nothing after a confirmed swap can make it look like a failure. */
-const arrived = ({ logs }: Receipt, output: string, account: Hex) =>
-  logs.filter((l) => l.address.toLowerCase() === output.toLowerCase() && l.topics[0] === TRANSFER && BigInt(l.topics[2] ?? 0) === BigInt(account)).reduce((sum, l) => sum + BigInt(l.data), 0n);
-
 /** A swap that was sent earlier, in any tab, also before a reload. It must be settled before a new one. */
 export async function lastSwap(): Promise<{ got: bigint; token: string } | null> {
   if (open().length) await connect(false); // the wallet must look on Ethereum
@@ -96,7 +71,7 @@ export async function swap(token: string, sell: boolean, amount: bigint, seen: b
   const until = Math.floor(Date.now() / 1000) + VALID_S;
   say("sign the swap in your wallet");
   const signature = await ask<Hex>("eth_signTypedData_v4", [account, JSON.stringify(permitMessage(input, amount, until, nonce, BigInt(until)))]);
-  const data = routerCall(key, zeroForOne, amount, least, { expiration: until, nonce, deadline: BigInt(until), signature }, BigInt(until));
+  const data = routerCall(key, zeroForOne, amount, least, BigInt(until), permitInput(input, amount, until, nonce, signature));
   try { await call(ROUTER, data, account); } catch { throw new WalletError("the price moved while you signed, so nothing was swapped. please try again."); } // before it costs gas
   say("confirm the swap in your wallet, then wait for Ethereum");
   let hash = "";

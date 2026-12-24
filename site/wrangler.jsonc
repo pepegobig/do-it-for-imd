@@ -13,5 +13,6 @@
   "durable_objects": { "bindings": [{ "name": "ARCADE", "class_name": "Arcade" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Arcade"] }],
   "vars": { "FREE_WALLET": "0xd35Fed78f295Ae87fBf705C1b405C6c14aa31676" },
+  "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": true }
 }

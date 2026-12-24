@@ -1,9 +1,10 @@
 // The games host. The open-source games are plain static files (public/, _headers).
 // /live/<id>/ passes on the live page of a builder's game, because IMD's hosting refuses frames. The page is not stored and
-// not changed. Pages that take payments (PAY) get one addition: a script that hides browser wallets, so that nobody signs a
-// payment under this address. The owner decided on 2026-12-24 to show these games with credit and to remove one when its builder asks.
+// not changed. Pages that take payments (PAY) get one addition: the wallet of the arcade around them (site/shared/bridge-client.ts),
+// which lets a page use only its own contracts. The owner decided on 2026-12-24 to show these games with credit and to remove one when its builder asks.
 // Games that visitors order are on a host of their own (made.js), so that they cannot reach the pages here.
-import { badPath, FRAMES, NO_WALLET, text } from "./shared.js";
+import { BRIDGE } from "../site/shared/bridge-client.ts";
+import { badPath, FRAMES, SITE, text } from "./shared.js";
 
 const LIVE = {
   "apex-run": "https://apex-run-chase-the-next-corner.sites.imd.fun",
@@ -27,7 +28,7 @@ async function live(request, url, id, path) {
   headers.set("content-security-policy", [...rules, FRAMES].join("; "));
   const page = new Response(r.body, { status: r.status, headers });
   if (!PAY.has(id) || !(headers.get("content-type") ?? "").includes("text/html")) return page;
-  return new HTMLRewriter().on("head", { element: (e) => e.prepend(NO_WALLET, { html: true }) }).transform(page);
+  return new HTMLRewriter().on("head", { element: (e) => e.prepend(BRIDGE, { html: true }) }).transform(page);
 }
 
 export default {
@@ -36,6 +37,7 @@ export default {
     if (l && Object.hasOwn(LIVE, l[1])) {
       if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405);
       if (badPath(l[2] ?? "")) return text("Not found", 404);
+      if (request.headers.get("sec-fetch-dest") === "document") return Response.redirect(`${SITE}/play/${l[1]}`, 302); // these pages belong in the arcade
       return l[2] ? live(request, url, l[1], l[2]) : Response.redirect(`${url.origin}${url.pathname}/`, 302);
     }
     return env.ASSETS.fetch(request);

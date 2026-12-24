@@ -5,6 +5,7 @@ import { type Add, frameUrl, type Game, nextGame, openAdds, remixable } from "..
 import { useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
+import { lendWallet } from "./bridge.ts";
 import { NotFound } from "./main.tsx";
 
 /** No game runs on this site's origin. Other builders' games are also in a sandbox, so they cannot move the visitor away, and
@@ -15,8 +16,9 @@ const SANDBOX: Record<Game["kind"], string | undefined> = {
 };
 
 /** A game under its poster. The poster stays until the game has loaded, so a change of game never shows an empty page. */
-export function Frame({ url, title, poster, kind }: { url: string; title: string; poster?: ReactNode; kind: Game["kind"] }) {
+export function Frame({ url, title, poster, kind, game }: { url: string; title: string; poster?: ReactNode; kind: Game["kind"]; game?: Game }) {
   const ref = useRef<HTMLIFrameElement>(null);
+  useEffect(() => (game && ref.current ? lendWallet(ref.current, game) : undefined), [game]);
   const [ready, setReady] = useState(false);
   return (
     <div className="frame">
@@ -57,7 +59,7 @@ function Yours({ game, add, close }: { game: Game; add: Add | undefined; close: 
       <div className="panel-head"><h2>Make it yours</h2><button type="button" className="ghost" onClick={close}>Close</button></div>
       {add && (
         <section><h3>{add.title}</h3><p>{add.what}</p><p className="soft">{add.price}</p>
-          {add.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button">{add.action}</Link> : add.to === "game" ? <button type="button" className="button" onClick={close}>{add.action}</button> : <a href={game.pay} target="_blank" rel="noopener" className="button">{add.action}</a>}
+          {add.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button">{add.action}</Link> : <button type="button" className="button" onClick={close}>{add.action}</button>}
         </section>
       )}
       {remixable(game) && (
@@ -105,11 +107,10 @@ export function Play() {
   return (
     <div className="player">
       <h1 className="sr">{game.name}</h1>
-      <div className={game.pay ? "stage pays" : "stage"}>
-        <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} />
-        {game.pay && <p className="paybar"><span>Look around here. {game.money}</span><a href={game.pay} target="_blank" rel="noopener">Pay on the official site</a></p>}
+      <div className="stage">
+        <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
-        {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbors.</p></aside>}
+        {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} />}
         {open === "details" && <Details game={game}><button type="button" className="button dark" onClick={restart}>Restart</button><button type="button" className="button dark" onClick={() => void share()}>{copied ? "Link copied" : "Share"}</button></Details>}
       </div>

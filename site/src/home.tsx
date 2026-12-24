@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { count, useArcade } from "./arcade.tsx";
 import { DONATE } from "../shared/catalog.ts";
+import { BUY_IMDUSD } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
 import { HookSign } from "./hooksign.tsx";
 import { Games } from "./screen.tsx";
@@ -20,7 +21,7 @@ function Donate({ state }: { state: State | undefined }) {
     <section className="donate" aria-labelledby="donate">
       <p className="line"><b id="donate">Too lazy to play?</b><span>Then at least donate so others can play.</span></p>
       <ul>
-        {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token && Math.floor(Number(state.pool.token)).toLocaleString("en-US")]] as const).map(([token, have]) => <li key={token}><b>{have ?? "–"}</b> {token}</li>)}
+        {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token && Math.floor(Number(state.pool.token)).toLocaleString("en-US")]] as const).map(([token, have]) => <li key={token}><b>{have ?? "–"}</b> {token === "imdUSD" ? <a href={BUY_IMDUSD} target="_blank" rel="noopener" title="Buy imdUSD">imdUSD</a> : token}</li>)}
       </ul>
       <div><input ref={field} readOnly value={DONATE} aria-label="Donation address" onFocus={(e) => e.target.select()} /><button type="button" className="button" onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</button></div>
       <small>All on Ethereum. IMD also works on Robinhood Chain. {state ? (state.freeLeft > 0 ? `${count(state.freeLeft, "free order")} left today.` : "Free orders come back at midnight UTC.") : ""}</small>
