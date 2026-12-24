@@ -1,4 +1,5 @@
 // Every game on the site, in the order in which Next game goes through them. All of them play in the site's own frame.
+import { FOUND } from "./found.ts";
 import type { Made, Season } from "./types.ts";
 
 export interface Game {
@@ -15,6 +16,8 @@ export interface Game {
   money: string;
   art?: string; // without a picture, the list shows the name in big letters
   source: string; // the code, or for live and official games the builder's own page
+  away?: true; // its builder refuses frames, so it opens on its own page
+  pays?: true; // live: takes payments, so it has the arcade's wallet and an address of its own
   featured?: true; // first in the list, with a glow. The tile keeps the size of the others
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
@@ -44,6 +47,8 @@ export const openAdds = (season: Season | null | undefined, now: number) => ADDS
 /** The owner's choice of 2026-12-24: donations go to the wallet that already pays for the site's swarm orders. */
 export const DONATE = "0xc3F59E5dD9e8D8a74631c0ea68E38fD49FF1b04b";
 export const PLAY_HOST = "https://do-it-for-imd-play.swarmderby.workers.dev";
+/** The same Worker again for the games with a wallet, so that no other game shares their address. */
+export const PAY_HOST = "https://do-it-for-imd-pay.swarmderby.workers.dev";
 /** Swarm Derby has a host of its own, because it keeps a player's quick-swing key in the browser. */
 export const ownHost = (game: string) => `https://do-it-for-imd-${game === "swarm-derby" ? "derby" : "games"}.swarmderby.workers.dev`;
 export const MADE_HOST = "https://do-it-for-imd-made.swarmderby.workers.dev";
@@ -54,7 +59,7 @@ export const EARLY = ["d7037359-8ff8-48fe-b593-5da8637c4c42", "6b4f364f-8035-41b
 const launch = (name: string) => `https://github.com/identity-md-launches/${name}`;
 const live = (id: string, name: string, line: string, source: string, controls = "Follow the keys shown in the game."): Game =>
   ({ id, kind: "live", name, line, controls, money: "Free to play.", art: `/art/${id}.webp`, source });
-const paid = (id: string, name: string, line: string, source: string, money: string): Game => ({ ...live(id, name, line, source, "Connect your wallet in the page to take part."), money });
+const paid = (id: string, name: string, line: string, source: string, money: string): Game => ({ ...live(id, name, line, source, "Connect your wallet in the page to take part."), money, pays: true });
 const guest = (id: string, name: string, line: string, controls: string, repo: string): Game =>
   ({ id, kind: "guest", name, line, controls, money: "Free to play. No wallet needed.", art: `/art/${id}.webp`, source: launch(repo) });
 
@@ -99,6 +104,11 @@ export const CATALOG: Game[] = [
     controls: "Choose a sport, then an event.", money: "A report on 1 to 4 events costs 1 IMD. The scores and odds are free to read.",
     art: "/art/imd-picks.webp", source: "https://imdpicks.com/",
   },
+  {
+    id: "pepe-run", kind: "official", away: true, name: "Pepe Run", line: "Jump the obstacles, duck under the birds and run for distance.",
+    controls: "Space or the up arrow jumps. The down arrow ducks.", money: "Free play. Skins cost extra on the builder's page.",
+    art: "/art/pepe-run.webp", source: "https://play.imdpicks.com/play/#en",
+  },
   guest("squeek-dj", "Squeek DJ", "Hit the notes as they fall in four lanes.", "D, F, J and K, or tap the pads.", "launch-3129-build-publish-squeek-dj"),
   guest("burrow-circuit", "Burrow Circuit", "Turn the tunnels and lead Squeek home.", "Click or tap a tunnel to turn it.", "launch-2910-build-publish-original-complete"),
   paid("changeme", "changeme", "One website that anybody can change with a wish.", "https://changeme.imd.site/", "A wish costs 0.1 IMD or more on Ethereum."),
@@ -108,6 +118,7 @@ export const CATALOG: Game[] = [
   guest("squeekburrow", "SqueekBurrow", "Keep a whole colony alive, one choice at a time.", "Click or tap.", "launch-3045-build-ship-squeekburrow-original"),
   guest("wheelworks", "Wheelworks", "Route the spark from the wheel to the cheese grater.", "Pick a part, then pick a square.", "launch-2852-build-wheelworks-complete-playable"),
   guest("wheelhouse", "Wheelhouse", "Guess what the hamster does next and beat Pip the bot.", "Click or tap.", "launch-2984-website-contract-launch-you"),
+  ...FOUND.map(([id, page, name, line, controls]) => live(id, name, line, page, controls)),
 ];
 export const GAME_IDS = CATALOG.map((g) => g.id);
 export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
@@ -125,4 +136,4 @@ export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" ||
 export const nextGame = (games: Game[], id: string) => games[(games.findIndex((g) => g.id === id) + 1) % games.length]!;
 export const frameUrl = (g: Game) =>
   g.kind === "ours" ? `${ownHost(g.id)}/g/${g.id}/` : g.kind === "guest" ? `${PLAY_HOST}/${g.id}/`
-    : g.kind === "live" ? `${PLAY_HOST}/live/${g.id}/` : g.kind === "made" ? `${MADE_HOST}/made/${g.job}/` : g.source;
+    : g.kind === "live" ? `${g.pays ? PAY_HOST : PLAY_HOST}/live/${g.id}/` : g.kind === "made" ? `${MADE_HOST}/made/${g.job}/` : g.source;

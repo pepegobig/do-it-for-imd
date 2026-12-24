@@ -1,0 +1,6 @@
+{
+  "name": "do-it-for-imd-pay", // the games with a wallet. Without ASSETS, worker.js serves only these
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true
+}

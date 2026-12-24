@@ -34,6 +34,15 @@ export function Frame({ url, title, poster, kind, game }: { url: string; title: 
   );
 }
 
+/** A game that its builder shows only on their own page. */
+function Away({ game }: { game: Game }) {
+  return (
+    <div className="frame">
+      <div className="cover"><Art game={game} /><div className="away"><h2>{game.name}</h2><p>{game.line}</p><a className="button" href={game.source} target="_blank" rel="noopener">Play {game.name}</a><p>It opens on the builder's page, because the builder does not let other sites show it.</p></div></div>
+    </div>
+  );
+}
+
 function Panel({ game, close }: { game: Game; close: () => void }) {
   const playing = useArcade()?.playing, games = useGames();
   return (
@@ -118,7 +127,7 @@ export function Play() {
   const games = useGames(), game = games.find((g) => g.id === id || g.job === id), go = useNavigate();
   const [round, setRound] = useState(0), [open, setOpen] = useState<"games" | "details" | "yours" | "record" | null>(null), [copied, setCopied] = useState(false);
   const state = useArcade(), people = state?.playing[id] ?? 0, add = openAdds(state?.season, Date.now()).find((a) => a.id === id);
-  const next = game && nextGame(games, game.id), nextUrl = next && frameUrl(next), nextArt = next?.art;
+  const next = game && nextGame(games, game.id), nextUrl = next && !next.away ? frameUrl(next) : undefined, nextArt = next?.art;
   usePlaying(game?.id ?? null);
   useEffect(() => {
     setOpen(null); setCopied(false);
@@ -138,7 +147,7 @@ export function Play() {
     <div className="player">
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
-        <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />
+        {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}

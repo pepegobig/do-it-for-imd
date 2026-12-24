@@ -187,3 +187,16 @@ test("free things go on until the donations are used up, and the refill fills on
   assert.deepEqual(moves({ ready: 2, donated: 18, potEth: 0.005, eth: 0.01, potUsd: 3, imdusd: 9 }), {}); // enough is there
   assert.deepEqual(moves({ donated: 0.001 }), {}); // dust stays
 });
+import { existsSync } from "node:fs";
+import { PAY_HOST } from "../shared/catalog.ts";
+import { WALLET_RULES as RULES } from "../shared/wallet-rules.ts";
+test("every game has a name of its own, a picture and a safe address, and only wallet games share the wallet's address", () => {
+  assert.equal(new Set(CATALOG.map((g) => g.id)).size, CATALOG.length);
+  assert.equal(new Set(CATALOG.map((g) => g.name)).size, CATALOG.length);
+  for (const g of CATALOG) {
+    assert.match(g.id, /^[a-z0-9-]{3,40}$/, g.id);
+    assert.ok(g.art && existsSync(new URL(`../public${g.art}`, import.meta.url)), `${g.id} has no picture`);
+    assert.equal(new URL(g.source).protocol, "https:", g.id);
+    if (g.kind === "live") assert.equal(frameUrl(g).startsWith(PAY_HOST), g.id in RULES, g.id);
+  }
+});
