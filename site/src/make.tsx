@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react";
 import { findGame, MADE_HOST, remixable } from "../shared/catalog.ts";
 import { LIMIT, type Rule } from "../shared/earn.ts";
-import { HOOK_FEE, percent } from "../shared/token.ts";
+import { HOOK_FEE, HOOKS_OPEN, percent } from "../shared/token.ts";
 import { count, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Earn, EarnBox, earnOrder, NO_EARN } from "./earn.tsx";
@@ -39,7 +39,7 @@ export function Make() {
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
   const choose = (kind?: "hook") => { setError(""); void go({ to: "/make", search: kind ? { kind } : {}, replace: true, resetScroll: false }); };
-  const mine = savedOrders(), hook = type === "hook";
+  const mine = savedOrders(), hook = type === "hook" && HOOKS_OPEN;
   function order(how: typeof pay) {
     if (idea.trim().length < 20) return setError(hook ? "Tell us what the game is, and what a swap does in it." : "Tell us a bit more about the game: what the player does, and how a round ends.");
     if (hook && name.trim().length < 3) return setError("A game with a hook needs a name.");
@@ -58,8 +58,8 @@ export function Make() {
           <legend className="sr">Kind of game</legend>
           <label><input type="radio" name="kind" checked={!hook} onChange={() => choose()} />
             <b>A game with levels</b><span>Free to play and made to grow: its levels are built so that the swarm can add more.</span><small>Usually 45 minutes to 2 hours</small></label>
-          <label><input type="radio" name="kind" checked={hook} onChange={() => choose("hook")} />
-            <b>A game with a v4 hook</b><span>The game lives in a $DOITFORIMD trading pool of its own, so every swap is a move. It starts on a test network with test money.</span><small>Usually 2 to 4 hours</small></label>
+          <label aria-disabled={!HOOKS_OPEN || undefined}><input type="radio" name="kind" checked={hook} disabled={!HOOKS_OPEN} onChange={() => choose("hook")} />
+            <b>A game with a v4 hook</b><span>The game gets a $DOITFORIMD trading pool of its own. Its swaps fill the prize pot, and players earn it by playing.</span><small>{HOOKS_OPEN ? "Usually 2 to 4 hours" : "Coming soon, with real coins on Ethereum"}</small></label>
         </fieldset>}
         <div className="order">
           <div className="sheet">

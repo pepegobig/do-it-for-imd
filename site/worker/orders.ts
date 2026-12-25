@@ -2,7 +2,7 @@
 // on. A visitor pays from their own wallet, or takes a free order, which free.ts pays with donations.
 // It stores no order: the visitor's browser keeps the order's token, which only reads and pays that one order.
 import { DONATE, findGame, remixable } from "../shared/catalog.ts";
-import { HOOK_FEE, IMDUSD, percent, TOKEN } from "../shared/token.ts";
+import { HOOK_FEE, HOOKS_OPEN, IMDUSD, percent, TOKEN } from "../shared/token.ts";
 import type { Made } from "../shared/types.ts";
 import { listName } from "./board.ts";
 import { isRule, ROUND_MOST, type Rule, ruleIn, ruleLine } from "../shared/earn.ts";
@@ -200,7 +200,7 @@ async function pin(repo: string): Promise<Source> {
 
 async function compose(f: Fields): Promise<Order> {
   if (f.kind === "level") return levelOrder(f, await pin("https://github.com/pepegobig/feed-squeek"), hex(2));
-  if (f.kind === "hook") return hookOrder(f);
+  if (f.kind === "hook") return HOOKS_OPEN ? hookOrder(f) : fail("Games with a v4 hook come soon, with real coins on Ethereum.");
   if (f.kind !== "remix") return gameOrder(f);
   changeOf(f); earnOf(f); // before the slower lookups
   const game = findGame(f.of);

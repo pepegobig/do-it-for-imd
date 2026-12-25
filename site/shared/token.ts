@@ -23,6 +23,8 @@ export function poolOf(token: string): PoolKey {
   return { currency0, currency1, fee: 12_500, tickSpacing: 60, hooks: "0x784ff9a3ac5d88a30bfff6f7f2a270161fbe6000" };
 }
 
+/** Games with a hook wait for the audited contract (../../hook), because there is no test network any more (the owner, 2026-12-25). */
+export const HOOKS_OPEN = false;
 /** What a game with a v4 hook takes of each swap, in hundredths of a percent (the owner, 2026-12-25): for the prize pot of the game, and for the
  *  donations. The orders and the page both use it. */
 export const HOOK_FEE = { pot: 75, donation: 25 };
