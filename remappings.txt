@@ -1,4 +1,0 @@
-forge-std/=hook/lib/forge-std/src/
-v4-core/=hook/lib/v4-core/
-solmate/=hook/lib/solmate/
-@openzeppelin/contracts/=hook/lib/openzeppelin-contracts/contracts/
