@@ -7,10 +7,12 @@ import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } fro
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
-import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, playerAddress, sendPrize, type Sent, swapDay } from "./purse.ts";
-import { readPrizes, readToken, type TokenNumbers } from "./token.ts";
-import { EARLY, EARLY_FREE, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
+import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, openPool, outcome, type Pending, playerAddress, sendPrize, type Sent, swapOf } from "./purse.ts";
+import { readBooked, readToken, type TokenNumbers } from "./token.ts";
+import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
+import { gamePool } from "../shared/token.ts";
+import { idOf } from "../shared/uniswap.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
@@ -34,7 +36,7 @@ const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after thi
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
-interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; prizes?: Record<string, number>; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
+interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; booked?: Awaited<ReturnType<typeof readBooked>>; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
 export interface Refusal { problem: string; status: number; coin?: string } // status 402: the donations have too little of this coin
 const zero = () => Object.fromEntries(GAME_IDS.map((g) => [g, 0])) as Record<string, number>;
 const log = (event: string, data: Record<string, unknown>) => console.log(JSON.stringify({ event, ...data }));
@@ -58,6 +60,9 @@ export class Arcade extends DurableObject<Env> {
       "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT, raw TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
       // Rounds in play to earn games, with the game's rule. payout: null while the round runs, '' when its tokens wait, and then the id of their payment in "asked".
+      // The pools of visitors' games in the arcade's hook (../../hook). n: the game's number there. The owner's games have theirs in the catalog.
+      "pools (job TEXT PRIMARY KEY, n INTEGER NOT NULL UNIQUE, open INTEGER NOT NULL DEFAULT 0)",
+      "swappers (hash TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL, buy INTEGER NOT NULL, at INTEGER NOT NULL)", // swaps in those pools that were made on this site. who: a short address
       "rounds (id TEXT PRIMARY KEY, job TEXT NOT NULL, visitor TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, coin INTEGER NOT NULL, task INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, payout TEXT)",
       "given (job TEXT PRIMARY KEY, tokens INTEGER NOT NULL)", // what each play to earn game gave away, in whole DOITFORIMD
       "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps with the two buttons of the pink sign that went through
@@ -69,8 +74,7 @@ export class Arcade extends DurableObject<Env> {
   }
 
   private madeGames(): Made[] {
-    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job))
-      .map((g) => (g.earn ? { ...g, earn: { ...g.earn, given: this.given(g.job) } } : g));
+    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job));
   }
   private isGame(id: string): boolean { return GAME_IDS.includes(id) || this.ctx.storage.sql.exec("SELECT 1 FROM made WHERE job = ?", id).toArray().length > 0; }
 
@@ -220,7 +224,40 @@ export class Arcade extends DurableObject<Env> {
   // ── play to earn (the limits are in shared/earn.ts) ──
   private given = (job: string) => this.ctx.storage.sql.exec<{ tokens: number }>("SELECT tokens FROM given WHERE job = ?", job).toArray()[0]?.tokens ?? 0;
   /** What a game may give away in its life: the same start for every game, and what its own swaps brought (../../hook). */
-  private budget = (job: string) => BUDGET + (this.snapshot()?.prizes?.[job] ?? 0);
+  private budget = (job: string) => BUDGET + (this.snapshot()?.booked?.[this.numberOf(job)?.n ?? 0]?.prizes ?? 0);
+
+  // ── games with a pool in the hook ──
+  /** A game's number in the hook, and if its pool is open. */
+  private numberOf(id: string): { n: number; open: boolean } | null {
+    const own = findGame(id)?.pool, row = own ? null : this.ctx.storage.sql.exec<{ n: number; open: number }>("SELECT n, open FROM pools WHERE job = ?", id).toArray()[0];
+    return own ? { n: own, open: true } : row ? { n: row.n, open: !!row.open } : null;
+  }
+  private numbers = () => [...CATALOG.flatMap((g) => g.pool ?? []), ...this.ctx.storage.sql.exec<{ n: number }>("SELECT n FROM pools WHERE open = 1 ORDER BY n").toArray().map((r) => r.n)];
+  /** Gives a game with swaps the next free number. The number stays with the game. */
+  private number(job: string) {
+    const first = Math.max(...CATALOG.map((g) => g.pool ?? 0)) + 1;
+    this.ctx.storage.sql.exec("INSERT INTO pools (job, n) VALUES (?, MAX(?, (SELECT COALESCE(MAX(n), 0) + 1 FROM pools))) ON CONFLICT DO NOTHING", job, first);
+  }
+  /** Opens the pools of new games, while the swarm still builds them. It costs about 60,000 gas each. */
+  private async openPools(key: string) {
+    for (const { job, n } of this.ctx.storage.sql.exec<{ job: string; n: number }>("SELECT job, n FROM pools WHERE open = 0 ORDER BY n LIMIT 5").toArray()) {
+      const out = await this.alone("pool", key, (sent) => openPool(key, n, sent), (o) => o !== "sent");
+      if (out === "open") this.ctx.storage.sql.exec("UPDATE pools SET open = 1 WHERE job = ?", job);
+      log("pool", { job, n, status: out ?? "waits" });
+      if (out !== "open") break;
+    }
+  }
+  /** What each play to earn game gave, what it may give, and its swaps. */
+  private pots(made: Made[]): State["pots"] {
+    const sql = this.ctx.storage.sql, waiting = sql.exec<{ job: string }>("SELECT job FROM pools ORDER BY n DESC LIMIT 20").toArray().map((r) => r.job); // also a game that finished a moment ago
+    return Object.fromEntries([...new Set([...Object.keys(OWN_RULES), ...made.filter((g) => g.earn).map((g) => g.job), ...waiting])].map((id) => {
+      const p = this.numberOf(id), pot = { given: this.given(id), budget: this.budget(id) };
+      if (!p?.open) return [id, pot];
+      const last = sql.exec<{ who: string; buy: number; at: number }>("SELECT who, buy, at FROM swappers WHERE n = ? ORDER BY at DESC LIMIT 12", p.n).toArray().map((s) => ({ ...s, buy: !!s.buy }));
+      const here = sql.exec<{ c: number }>("SELECT COUNT(*) c FROM swappers WHERE n = ?", p.n).one().c; // newer than what the last refresh read on Ethereum
+      return [id, { ...pot, pool: p.n, swaps: { n: Math.max(here, this.snapshot()?.booked?.[p.n]?.swaps ?? 0), last } }];
+    }));
+  }
   /** What a player earned today in this game. One address counts together from everywhere, and so does one visitor with many addresses. */
   private today = (job: string, visitor: string, address: string) => this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(amount), 0) n FROM rounds WHERE job = ? AND at >= ? AND (visitor = ? OR address = ?)", job, dayOf(Date.now()) * 86_400_000, visitor, address).one().n;
   /** Tokens that wait for their payment. */
@@ -305,21 +342,30 @@ export class Arcade extends DurableObject<Env> {
       return { problem: "Ethereum does not answer right now. Please try again in a minute.", status: 503 };
     }
   }
-  /** Runs every ten minutes, also when nobody is here: follows the orders, collects the 1% of the trades, and sends earned tokens that wait. */
+  /** Sends one thing that nobody waits for. While the end of the last one in this slot is not known, nothing new leaves, and the answer is null.
+   *  `known` says if the end is known when `work` returns. */
+  private alone<T>(slot: string, key: string, work: (sent: Sent) => Promise<T>, known: (out: T) => boolean): Promise<T | null> {
+    const kv = this.ctx.storage.kv;
+    return this.inLine(async () => {
+      const was = kv.get<Pending>(slot), end = was && (await outcome(key, { ...was, raw: was.raw ?? null }));
+      if (end === "open") return null;
+      if (end) { kv.delete(slot); log(`${slot}_${end}`, { hash: was!.hash }); }
+      const out = await work((tx) => kv.put(slot, tx)).catch((e) => { kv.delete(slot); throw e; }); // nothing was sent
+      if (known(out)) kv.delete(slot);
+      return out;
+    });
+  }
+  /** Runs every ten minutes, also when nobody is here: follows the orders, collects the 1% of the trades, opens the pools of new games, and sends
+   *  earned tokens that wait. */
   async tick() {
     await this.refresh();
     const key = this.env.FREE_KEY, kv = this.ctx.storage.kv;
     if (!key) return;
     try {
-      await this.inLine(async () => {
-        const was = kv.get<Pending>("claim"), end = was && (await outcome(key, { ...was, raw: was.raw ?? null })); // a claim whose end was not known
-        if (end === "open") return;
-        if (end) { kv.delete("claim"); log(end === "done" ? "fees_claimed" : "fees_failed", { hash: was!.hash }); }
-        const got = await claimFees(key, this.snapshot()?.token?.per ?? null, (tx) => kv.put("claim", tx)).catch((e) => { kv.delete("claim"); throw e; }); // nothing was sent
-        if (got && got.status !== "sent") kv.delete("claim");
-        if (got) log(`fees_${got.status}`, got);
-      });
+      const got = await this.alone("claim", key, (sent) => claimFees(key, this.snapshot()?.token?.per ?? null, sent), (g) => g?.status !== "sent");
+      if (got) log(`fees_${got.status}`, got);
     } catch (e) { log("claim_failed", { error: String(e).slice(0, 500) }); }
+    await this.openPools(key).catch((e) => log("pool_failed", { error: String(e instanceof OrderError ? e.detail ?? e.problem : e).slice(0, 500) }));
     await this.payLate(key).catch((e) => log("prizes_failed", { error: String(e).slice(0, 500) }));
   }
 
@@ -331,8 +377,10 @@ export class Arcade extends DurableObject<Env> {
   }
   /** Counts a transaction once, and only when Ethereum says that it is a swap in our pool that went through. */
   async countSwap(hash: string): Promise<State["clicks"]> {
-    const day = await swapDay(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });
-    if (day !== null) this.noteSwap(hash, day);
+    const swap = await swapOf(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });
+    if (swap) this.noteSwap(hash, dayOf(swap.at));
+    const n = swap?.game && this.numbers().find((x) => idOf(gamePool(x)!).toLowerCase() === swap.game!.pool);
+    if (n) this.ctx.storage.sql.exec("INSERT INTO swappers VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", hash.toLowerCase(), n, shortAddress(swap!.who), swap!.game!.buy ? 1 : 0, swap!.at);
     return this.clicks();
   }
 
@@ -395,8 +443,9 @@ export class Arcade extends DurableObject<Env> {
       }),
       ...building.map(async (o) => {
         const j = await jobView(o.job);
+        if (j.hook) this.number(o.job);
         if (j.playable && j.kind !== "level") {
-          const game = await madeGame(o.job, j.kind, j.site);
+          const game = await madeGame(o.job, j.kind);
           sql.exec("INSERT INTO made VALUES (?, ?, ?) ON CONFLICT DO NOTHING", o.job, now, JSON.stringify(game));
           log("game_added", { job: o.job, name: game.name });
         }
@@ -422,7 +471,7 @@ export class Arcade extends DurableObject<Env> {
   private snapshot = () => this.ctx.storage.kv.get<Snapshot>("snapshot");
 
   private view(): State {
-    const now = Date.now(), snap = this.snapshot();
+    const now = Date.now(), snap = this.snapshot(), made = this.madeGames();
     if (now - Math.max(snap?.asOf ?? 0, this.triedAt) > REFRESH_MS) this.ctx.waitUntil(this.refresh());
     const playing = zero(), plays = zero(), here = new Set<string>();
     for (const t of this.ctx.storage.sql.exec<{ visitor: string; game: string | null }>("SELECT visitor, game FROM tabs WHERE at >= ?", now - HERE_MS)) {
@@ -430,8 +479,8 @@ export class Arcade extends DurableObject<Env> {
       if (t.game) playing[t.game] = (playing[t.game] ?? 0) + 1;
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
-    return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
-      tokensPerImdusd: snap?.token?.per ?? null, pots: Object.fromEntries(Object.keys(OWN_RULES).map((id) => [id, { given: this.given(id), budget: this.budget(id) }])),
+    return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
+      tokensPerImdusd: snap?.token?.per ?? null, pots: this.pots(made),
       pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
 
@@ -454,7 +503,7 @@ export class Arcade extends DurableObject<Env> {
     const keep = async <T>(name: string, get: () => Promise<T>, was: T): Promise<T> => {
       try { return await get(); } catch (e) { log("source_failed", { source: name, error: String(e) }); return was; }
     };
-    const [derby, season, pool, gifts, token, prizes, levels, parks, orders] = await Promise.all([
+    const [derby, season, pool, gifts, token, booked, levels, parks, orders] = await Promise.all([
       keep("derby", async () => {
         const known = kv.get<Totals>("totals") ?? COUNTED;
         const counted = now - (kv.get<number>("countedAt") ?? 0) > COUNT_MS ? await keep("turns", () => addTurns(known), known) : known;
@@ -465,7 +514,7 @@ export class Arcade extends DurableObject<Env> {
       keep("pool", () => readPool(this.env.FREE_WALLET), old?.pool ?? null),
       keep("gifts", readRobinhoodGifts, old?.gifts ?? "0"),
       keep("token", () => readToken(old?.token ?? null), old?.token ?? null),
-      keep("prizes", readPrizes, old?.prizes ?? {}),
+      keep("hook", () => readBooked(this.numbers()), old?.booked ?? {}),
       keep("levels", readLevels, (old?.built ?? []).filter((b) => b.kind === "level")),
       keep("ballparks", () => readBallparks((old?.built ?? []).filter((b) => b.kind === "ballpark")), (old?.built ?? []).filter((b) => b.kind === "ballpark")),
       keep("orders", ordersRunning, old?.ordersRunning ?? 0),
@@ -481,7 +530,7 @@ export class Arcade extends DurableObject<Env> {
       if (facts) Object.assign(b, facts);
     }
     const built = [...levels, ...parks].sort((a, b) => (a.added < b.added ? 1 : -1));
-    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, prizes, built, ordersRunning: orders, stats: this.stats(now), asOf: Date.now() });
+    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, booked, built, ordersRunning: orders, stats: this.stats(now), asOf: Date.now() });
     log("refreshed", { built: built.length, orders, derby: derby !== null, season: season !== null, pool: pool !== null, ms: Date.now() - now });
   }
 }

@@ -2,9 +2,9 @@
 // each trade for the donation wallet. It holds small amounts, and other contracts may take only what grant() allows them.
 import { encodeFunctionData, isAddress, keccak256, parseAbi } from "viem/utils";
 import { privateKeyToAccount } from "viem/accounts";
-import { IMDUSD, LAUNCH, LAUNCH_FACTORY, POOL_ID, POOL_MANAGER, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
+import { gamePool, HOOK, IMDUSD, LAUNCH, LAUNCH_FACTORY, POOL_ID, POOL_MANAGER, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
 import { IMD, PERMIT2 } from "../shared/x402.ts";
-import { abi as erc20, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, type Receipt, routerCall, swappedIn } from "../shared/uniswap.ts";
+import { abi as erc20, arrived, balanceCall, gameSwapIn, type Hex, openCall, openedCall, quoteAnswer, quoteCall, type Receipt, routerCall, swappedIn } from "../shared/uniswap.ts";
 import { DONATE, type FreeKind } from "../shared/catalog.ts";
 import { BAD } from "./board.ts";
 import { LINK, OrderError } from "./orders.ts";
@@ -102,11 +102,20 @@ async function settled(hash: Hex, meter?: Meter) {
 export const ORDERS_LOW = 5n * ONE;
 export const grantOrders = (key: string) => grant(key, IMD, PERMIT2, ORDERS_LOW, 30n * ONE);
 
-/** The day (UTC) of a swap in our pool that went through, or null for any other transaction. */
-export async function swapDay(hash: string): Promise<number | null> {
+/** A swap in our pool that went through, or null for any other transaction: its time, and the game's pool when it was made in a game. */
+export async function swapOf(hash: string): Promise<{ at: number; who: string; game: ReturnType<typeof gameSwapIn> } | null> {
   const receipt = await receiptOf(hash as Hex, 9);
   if (!receipt || !swappedIn(receipt, POOL_ID, POOL_MANAGER)) return null;
-  return Math.floor(Number((await ask<{ timestamp: Hex }>("eth_getBlockByNumber", [receipt.blockNumber, false])).timestamp) / 86_400);
+  const { timestamp } = await ask<{ timestamp: Hex }>("eth_getBlockByNumber", [receipt.blockNumber, false]);
+  return { at: Number(timestamp) * 1000, who: receipt.from ?? "", game: gameSwapIn(receipt, HOOK) };
+}
+
+/** Opens the pool of a visitor's game in the arcade's hook (../../hook), unless it is open. */
+export async function openPool(key: string, n: number, sent: Sent): Promise<"open" | "sent" | "failed"> {
+  const pool = gamePool(n)!;
+  if (BigInt(await call(POOL_MANAGER, openedCall(pool))) !== 0n) return "open";
+  const receipt = await receiptOf(await send(key, POOL_MANAGER, openCall(pool), { most: 100_000_000_000_000n, sent }), 60);
+  return !receipt ? "sent" : receipt.status === "0x1" ? "open" : "failed";
 }
 
 export interface Pot { imdusd: string; token: string; eth: string } // units of 10^-18 as text

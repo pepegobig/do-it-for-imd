@@ -6,9 +6,8 @@ import { type Add, type FreeKind, frameUrl, type Game, nextGame, openAdds, remix
 import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
-import { Earn } from "./earn.tsx";
+import { Earn, leftOf } from "./earn.tsx";
 import { GameSwap } from "./gameswap.tsx";
-import { gamePool } from "../shared/token.ts";
 import { lendWallet } from "./bridge.ts";
 import { needMore } from "./more.tsx";
 import { NotFound } from "./main.tsx";
@@ -111,7 +110,7 @@ function Yours({ game, add, close, restart }: { game: Game; add: Add | undefined
         </section>
       )}
       {remixable(game) ? <section><h3>Make a new game</h3><p>Start from your own idea.</p><Link to="/make" className="button dark">Make a game</Link></section>
-        : <section><h3>Make one like it</h3><p>{game.kind === "made" ? "Games with a v4 hook can't be remixed yet." : "This game can't be remixed, because we have no code that the swarm can change."} The swarm can build you a new game from the same idea, with its own name and look.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
+        : <section><h3>Make one like it</h3><p>This game can't be remixed, because we have no code that the swarm can change. The swarm can build you a new game from the same idea, with its own name and look.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
           <Link to="/make" search={{ like: game.id }} className={add ? "button dark" : "button"}>Start from this idea</Link></section>}
     </aside>
   );
@@ -123,7 +122,7 @@ function Details({ game, children }: { game: Game; children: ReactNode }) {
       <h2>{game.name}</h2><p className="narrow">{children}</p><p>{game.line}</p><p>{game.controls}</p><p>{game.money}</p>
       <p>{game.kind === "ours" ? "Built with the IMD swarm. Open source." : game.kind === "made" ? "Ordered on this site and built by the IMD swarm. Its code is public. Nobody has reviewed it, so tell us if something is wrong with it." : game.kind === "guest" ? "Made by another builder with the IMD swarm. Open source under the MIT license."
         : "Made by another builder with the IMD swarm. You see their live page. Is it yours, and you want it changed, removed or closed for remixes? Tell us and we do it."}</p>
-      <p className="links"><a href={game.source} target="_blank" rel="noopener">{game.kind === "live" || game.kind === "official" ? "The builder's page" : "Source code"}</a>{game.code && <a href={game.code} target="_blank" rel="noopener">Source code</a>}{game.site && <a href={game.site} target="_blank" rel="noopener">Play with a test wallet</a>}{(game.kind === "live" || game.kind === "made") && <a href="https://github.com/pepegobig" target="_blank" rel="noopener">Tell us</a>}</p>
+      <p className="links"><a href={game.source} target="_blank" rel="noopener">{game.kind === "live" || game.kind === "official" ? "The builder's page" : "Source code"}</a>{game.code && <a href={game.code} target="_blank" rel="noopener">Source code</a>}{(game.kind === "live" || game.kind === "made") && <a href="https://github.com/pepegobig" target="_blank" rel="noopener">Tell us</a>}</p>
     </aside>
   );
 }
@@ -154,8 +153,8 @@ export function Play() {
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
         {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
-        {game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!gamePool(game.id)} />}
-        {gamePool(game.id) && <GameSwap key={`swap ${game.id}`} game={game} />}
+        {game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
+        {game.earn && (game.pool || game.hook) && <GameSwap key={`swap ${game.id}`} id={game.id} host={frameUrl(game)} pool={game.pool} hook={game.hook} swaps={game.swaps} pot={leftOf(game.earn)} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}

@@ -3,7 +3,7 @@
 // bits of the address, so the salt is searched until they fit. Build the contract first: forge build (in ../../hook).
 //   KEYS_FILE=<key store> node wallet/hook.mts plan        prints the address and the cost, sends nothing
 //   … deploy        sends the contract, or says that it is there
-//   … open <game>   opens the pool with this number (HOOK_GAMES in ../shared/token.ts)
+//   … open <game>   opens the pool with this number (pool in ../shared/catalog.ts). The Worker opens those of visitors' games by itself
 // RPC=<url> uses another server, for a test on a fork. It never prints a key.
 import fs from "node:fs";
 import { concat, createPublicClient, createWalletClient, encodeAbiParameters, encodeFunctionData, fallback, formatEther, http, keccak256, numberToHex, parseAbi, parseAbiParameters } from "viem";

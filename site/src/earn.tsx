@@ -1,54 +1,14 @@
-// Play to earn, for both sides: the box in the order form, and the bar over a game that pays. The game only says "start", "coin",
-// "task" and "end" (PLAY_TO_EARN in ../../play/shared.js). The Worker counts again, within shared/earn.ts, and pays.
+// The bar over a game that pays. The game only says "start", "coin", "task" and "end" (PLAY_TO_EARN in ../../play/shared.js). The Worker
+// counts again, within shared/earn.ts, and pays. The box in the order form is in extras.tsx.
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { BUDGET, DAY_MOST, isRule, LEAST_SENT, LIMIT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
+import { BUDGET, DAY_MOST, LEAST_SENT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
 import type { Earned } from "../shared/types.ts";
 import { count, useArcade } from "./arcade.tsx";
 import { ask } from "./wallet.ts";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
-// ── the order form ──
-export interface EarnForm { on: boolean; coin: boolean; task: boolean; coinPays: string; taskPays: string; how: string }
-export const NO_EARN: EarnForm = { on: false, coin: true, task: false, coinPays: String(LIMIT.coin.usual), taskPays: String(LIMIT.task.usual), how: "" };
-const ruleOf = (e: EarnForm) => ({ coin: e.coin ? Number(e.coinPays || NaN) : 0, task: e.task ? Number(e.taskPays || NaN) : 0 });
-/** What goes into the order, or what the visitor still has to do. */
-export function earnOrder(e: EarnForm): { earn?: Rule & { how: string }; problem?: string } {
-  if (!e.on) return {};
-  const rule = ruleOf(e);
-  if (!e.coin && !e.task) return { problem: "Choose how players earn: coins, tasks or both." };
-  if (!isRule(rule) || (e.coin && !rule.coin) || (e.task && !rule.task)) return { problem: `Use whole numbers: 1 to ${LIMIT.coin.most} for a coin, and 1 to ${LIMIT.task.most} for a task.` };
-  return e.how.trim().length < 10 ? { problem: "Tell us how players earn in your game." } : { earn: { ...rule, how: e.how } };
-}
-const STYLES = [
-  { key: "coin", pays: "coinPays", name: "Collect coins", what: "Coins lie around in the game, and players grab them on the way.", each: "1 coin =" },
-  { key: "task", pays: "taskPays", name: "Complete tasks", what: "Players finish a level, a delivery or another goal.", each: "1 task =" },
-] as const;
-
-export function EarnBox({ value: e, set, example }: { value: EarnForm; set: (e: EarnForm) => void; example: string }) {
-  const rule = ruleOf(e), lasts = [e.coin && rule.coin > 0 && count(Math.floor(BUDGET / rule.coin), "coin"), e.task && rule.task > 0 && count(Math.floor(BUDGET / rule.task), "task")].filter(Boolean).join(" or ");
-  return (
-    <fieldset className="earn" data-on={e.on || undefined}>
-      <legend className="sr">Play to earn</legend>
-      <label className="earn-on"><input type="checkbox" checked={e.on} onChange={() => set({ ...e, on: !e.on })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
-      {e.on && <>
-        <div className="earn-styles">
-          {STYLES.map((s) => (
-            <div key={s.key} data-on={e[s.key] || undefined}>
-              <label className="earn-on"><input type="checkbox" checked={e[s.key]} onChange={() => set({ ...e, [s.key]: !e[s.key] })} /><b>{s.name}</b><span>{s.what}</span></label>
-              <label className="earn-pays">{s.each}<input type="number" inputMode="numeric" min={1} max={LIMIT[s.key].most} value={e[s.pays]} disabled={!e[s.key]} onChange={(x) => set({ ...e, [s.pays]: x.target.value })} />$DOITFORIMD</label>
-            </div>
-          ))}
-        </div>
-        <label>How do players earn in your game?<textarea value={e.how} onChange={(x) => set({ ...e, how: x.target.value })} maxLength={600} rows={3} placeholder={example} /></label>
-        <p className="hint">{lasts && `Your ${n(BUDGET)} $DOITFORIMD pay for ${lasts}. `}One round pays up to {n(ROUND_MOST)}, so plan the game for that.</p>
-      </>}
-    </fieldset>
-  );
-}
-
-// ── the player ──
 const KEY = "imd-earn-address";
 export const known = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 /** The answer, or the reason why the site said no. Throws when no answer came. */
@@ -60,12 +20,14 @@ async function post<T>(path: string, body: unknown): Promise<T | { problem: stri
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 interface Round { id: Promise<string | null>; name: string | null; coins: number; tasks: number }
 
+/** What the game may still give, in whole DOITFORIMD. */
+export const leftOf = (r: { given?: number; budget?: number }) => Math.max(0, (r.budget ?? BUDGET) - (r.given ?? 0));
 export const gameFrame = () => document.querySelector<HTMLIFrameElement>(".stage iframe")?.contentWindow ?? null;
 
 /** Asks for an address, counts what the game reports, and has the tokens sent when a round ends. `restarts` changes when the
  *  visitor restarts the game. `host` is the game's own address: only messages from there count, and only that page hears the pot. */
 export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: string; rule: Rule & { given?: number; budget?: number }; host: string; restarts?: number; swaps?: boolean }) {
-  const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = Math.max(0, (rule.budget ?? BUDGET) - (rule.given ?? 0));
+  const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = leftOf(rule);
   const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null);
   const round = useRef<Round | null>(null), turn = useRef(0);

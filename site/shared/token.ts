@@ -25,16 +25,12 @@ export function poolOf(token: string): PoolKey {
 
 /** The arcade's one hook contract (../../hook/src/ArcadeHook.sol), on Ethereum since 2026-12-25 and audited before that. Each game has a pool of its own
  *  there, and the pool's tick spacing is the game's number. The hook makes each swap in the pool above. */
-export const HOOK: `0x${string}` | null = "0xc339a529af7a65c2e4d703692d58b1899d3fa888";
+export const HOOK: `0x${string}` = "0xc339a529af7a65c2e4d703692d58b1899d3fa888";
 export const HOOK_AUDIT = "https://api.imd.fun/jobs/d74520ed-b5a7-4a1b-bc02-270a509a558f/report.md"; // no critical, high or medium finding
-export const HOOK_GAMES: Record<string, number> = { "pepes-armed": 1 };
-/** The pool of a game, or null when it cannot swap yet. */
-export const gamePool = (game: string): PoolKey | null => (HOOK && HOOK_GAMES[game] ? { ...poolOf(TOKEN), fee: 0, tickSpacing: HOOK_GAMES[game]!, hooks: HOOK } : null);
+/** The pool with this number in the hook, or null for a game without one. */
+export const gamePool = (n: number | null | undefined): PoolKey | null => (n ? { ...poolOf(TOKEN), fee: 0, tickSpacing: n, hooks: HOOK } : null);
 
-/** If visitors can order a game with a pool of its own in that contract. Not yet: the order text for it (../worker/orders.ts) is still the old
- *  one for a test network, and the owner wants no test network any more (2026-12-25). */
-export const HOOKS_OPEN = false;
 /** What a game with a v4 hook takes of each swap, in hundredths of a percent (the owner, 2026-12-25): for the prize pot of the game, and for the
- *  donations. The orders and the page both use it. */
+ *  donations. Fixed in the contract. */
 export const HOOK_FEE = { pot: 75, donation: 25 };
 export const percent = (n: number) => `${n / 100}%`;

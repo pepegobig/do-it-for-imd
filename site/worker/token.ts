@@ -1,20 +1,18 @@
 // DOITFORIMD for the page: how many one imdUSD buys right now (Uniswap's quoter), and how many wait in the donation wallet. The
 // number on the pink sign is only a first estimate: the swap asks the pool again.
 import { DONATE } from "../shared/catalog.ts";
-import { gamePool, HOOK_GAMES, IMDUSD, poolOf, QUOTER, TOKEN } from "../shared/token.ts";
-import { balanceCall, brought, broughtAnswer, type Hex, quoteAnswer, quoteCall } from "../shared/uniswap.ts";
-import { ETHEREUM, rpc } from "./rpc.ts";
+import { gamePool, HOOK, IMDUSD, poolOf, QUOTER, TOKEN } from "../shared/token.ts";
+import { balanceCall, brought, type Hex, quoteAnswer, quoteCall } from "../shared/uniswap.ts";
+import { ETHEREUM, readAll, rpc } from "./rpc.ts";
 
 const call = (to: string, data: string) => rpc<Hex>(ETHEREUM, "eth_call", [{ to, data }, "latest"]);
 
-/** Whole DOITFORIMD that the swaps in each game brought for its players. They are in the players' wallet since the swap. */
-export async function readPrizes(): Promise<Record<string, number>> {
-  const out: Record<string, number> = {};
-  for (const game of Object.keys(HOOK_GAMES)) {
-    const key = gamePool(game);
-    if (key) out[game] = Number(broughtAnswer(await call(key.hooks, brought(key))).prizes / 10n ** 18n);
-  }
-  return out;
+/** What the hook booked for the pools with these numbers: whole DOITFORIMD for the players of each game (they are in the players' wallet since
+ *  the swap), and how many swaps there were. */
+export async function readBooked(numbers: number[]): Promise<Record<number, { prizes: number; swaps: number }>> {
+  const answers: bigint[][] = [];
+  for (let i = 0; i < numbers.length; i += 90) answers.push(...(await readAll(ETHEREUM, numbers.slice(i, i + 90).map((n) => [HOOK, brought(gamePool(n)!)])))); // one question holds at most 100
+  return Object.fromEntries(numbers.map((n, i) => [n, { prizes: Number(answers[i]![0]! / 10n ** 18n), swaps: Number(answers[i]![2]!) }]));
 }
 
 export interface TokenNumbers { per: string | null; held: string | null }

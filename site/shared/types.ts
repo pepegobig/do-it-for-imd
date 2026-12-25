@@ -1,5 +1,8 @@
 // What GET /api/state answers. The page and the Worker share these types.
 import type { Rule } from "./earn.ts";
+import type { HookRule, Swaps } from "./hook.ts";
+/** Whole DOITFORIMD that a play to earn game gave to players, and that it may give in its life. pool: its number in the hook, when that pool is open. */
+export interface Pot { given: number; budget: number; pool?: number; swaps?: Swaps }
 
 export type OwnGame = "feed-squeek" | "swarm-derby"; // shown from hosts of their own. Pepes Armed With AI is in ../../games
 
@@ -41,7 +44,7 @@ export interface BoardRow { rank: number; name: string; plays: number; games: nu
 export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number; earners: { wallet: string; tokens: number; rounds: number }[] }
 
 /** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
-export interface Made { earn?: Rule & { given?: number; budget?: number }; job: string; kind: "game" | "remix" | "hook"; name: string; of?: string; added: string; source: string | null; site: string | null; cover: boolean }
+export interface Made { earn?: Rule & Partial<Pot>; job: string; hook?: HookRule; kind: "game" | "remix"; name: string; of?: string; added: string; source: string | null; cover: boolean }
 
 /** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
  *  round short, if anything did. paid: null when an earlier payment took it along. */
@@ -62,7 +65,7 @@ export interface State {
   pool: { total: string; imdusd: string; eth: string; token: string | null } | null; // for players: IMD (with the players' wallet), and imdUSD, ETH and DOITFORIMD from donations and swaps
   tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
-  pots: Record<string, { given: number; budget: number }>; // the owner's own play to earn games: whole DOITFORIMD that went to players, and that the game may give in its life
+  pots: Record<string, Pot>; // each play to earn game, by id
   clicks: { total: number }; // all swaps with the two buttons of the pink sign that ever went through
   asOf: number; // unix ms of the last successful refresh
 }

@@ -7,7 +7,7 @@ import { newId } from "./arcade.tsx";
 import { needMore } from "./more.tsx";
 import { allow, connect, funds, sign } from "./wallet.ts";
 
-export type Kind = "game" | "hook" | "remix" | "level";
+export type Kind = "game" | "remix" | "level";
 export interface Saved { job: string; title: string; kind: Kind; at: number }
 const KEY = "imd-orders", PENDING = "imd-order-pending", TICKET = "imd-free-ticket";
 const load = <T,>(key: string, none: T): T => { try { return (JSON.parse(localStorage.getItem(key) ?? "null") as T) ?? none; } catch { return none; } };
