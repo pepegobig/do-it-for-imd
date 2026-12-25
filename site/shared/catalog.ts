@@ -60,8 +60,8 @@ export const ownHost = (game: string) => `https://do-it-for-imd-${game === "swar
 export const MADE_HOST = "https://do-it-for-imd-made.swarmderby.workers.dev";
 /** Visitor games that must not be in the arcade: put the order's id here and deploy. */
 export const HIDDEN: string[] = [];
-/** Orders from before the Worker kept a list of them. */
-export const EARLY = ["d7037359-8ff8-48fe-b593-5da8637c4c42", "6b4f364f-8035-41b1-9d4c-3f643b3503c3"];
+/** Orders from before the Worker kept a list of them. The donations paid for one of them (EARLY_FREE). */
+export const EARLY = ["d7037359-8ff8-48fe-b593-5da8637c4c42", "6b4f364f-8035-41b1-9d4c-3f643b3503c3"], EARLY_FREE = 1;
 const launch = (name: string) => `https://github.com/identity-md-launches/${name}`;
 const live = (id: string, name: string, line: string, source: string, controls = "Follow the keys shown in the game."): Game =>
   ({ id, kind: "live", name, line, controls, money: "Free to play.", art: `/art/${id}.webp`, source });

@@ -1,16 +1,16 @@
 // The arcade's Worker. /api/ping counts who is here and what they play, /api/state gives the live numbers, /api/order takes
 // orders. Everything else is the static page. No game runs on this origin: see own.ts and ../../play.
 import { DurableObject } from "cloudflare:workers";
-import type { Board, Built, Derby, Earned, Made, Season, State } from "../shared/types.ts";
-import { addTime, goodName, isPlayer, readBoard, setName, setUp } from "./board.ts";
+import type { Board, Built, Derby, Earned, Made, Season, State, Stats } from "../shared/types.ts";
+import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
 import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, playerAddress, sendPrize, type Sent, swapDay } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
-import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
-import { BUDGET, DAY_MOST, LEAST_SENT, type Rule, SENT_MOST, worth } from "../shared/earn.ts";
+import { EARLY, EARLY_FREE, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
+import { BUDGET, DAY_MOST, LEAST_SENT, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
@@ -34,7 +34,7 @@ const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after thi
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
-interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; built: Built[]; ordersRunning: number; asOf: number }
+interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
 export interface Refusal { problem: string; status: number; coin?: string } // status 402: the donations have too little of this coin
 const zero = () => Object.fromEntries(GAME_IDS.map((g) => [g, 0])) as Record<string, number>;
 const log = (event: string, data: Record<string, unknown>) => console.log(JSON.stringify({ event, ...data }));
@@ -105,7 +105,10 @@ export class Arcade extends DurableObject<Env> {
     return this.view();
   }
 
-  board(player: string | null): Board { return readBoard(this.ctx.storage.sql, Date.now(), player); }
+  board(player: string | null): Board {
+    const earners = this.ctx.storage.sql.exec<{ address: string; tokens: number; rounds: number }>("SELECT address, SUM(amount) tokens, COUNT(*) rounds FROM rounds WHERE amount > 0 GROUP BY address ORDER BY tokens DESC, rounds LIMIT 50").toArray();
+    return { ...readBoard(this.ctx.storage.sql, Date.now(), player), earners: earners.map(({ address, tokens, rounds }) => ({ wallet: shortAddress(address), tokens, rounds })) };
+  }
   rename(player: string, name: string): Board {
     setName(this.ctx.storage.sql, player, name);
     return this.board(player);
@@ -423,11 +426,19 @@ export class Arcade extends DurableObject<Env> {
       if (t.game) playing[t.game] = (playing[t.game] ?? 0) + 1;
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
-    return { here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
+    return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
       tokensPerImdusd: snap?.token?.per ?? null,
       pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
 
+  /** Counted at each refresh and not at each ping, because it reads whole tables. */
+  private stats(now: number): Stats {
+    const sql = this.ctx.storage.sql, n = (query: string) => sql.exec<{ n: number }>(query).one().n;
+    return {
+      ...playTime(sql, now), orders: EARLY.length + n("SELECT COUNT(*) n FROM orders WHERE job IS NOT NULL"), free: EARLY_FREE + n("SELECT COUNT(*) n FROM orders WHERE job IS NOT NULL AND slot IS NOT NULL"),
+      earned: n("SELECT COALESCE(SUM(tokens), 0) n FROM given"), rounds: n("SELECT COUNT(*) n FROM rounds WHERE amount > 0"), earners: n("SELECT COUNT(DISTINCT address) n FROM rounds WHERE amount > 0"),
+    };
+  }
   private refresh(): Promise<void> {
     this.triedAt = Date.now();
     return (this.refreshing ??= this.load().catch((e) => log("refresh_failed", { error: String(e) })).finally(() => { this.refreshing = null; }));
@@ -465,7 +476,7 @@ export class Arcade extends DurableObject<Env> {
       if (facts) Object.assign(b, facts);
     }
     const built = [...levels, ...parks].sort((a, b) => (a.added < b.added ? 1 : -1));
-    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, built, ordersRunning: orders, asOf: Date.now() });
+    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, built, ordersRunning: orders, stats: this.stats(now), asOf: Date.now() });
     log("refreshed", { built: built.length, orders, derby: derby !== null, season: season !== null, pool: pool !== null, ms: Date.now() - now });
   }
 }

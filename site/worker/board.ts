@@ -35,9 +35,19 @@ export function setName(sql: SqlStorage, player: string, name: string) {
   if (sql.exec<{ n: number }>("SELECT COUNT(*) n FROM players").one().n >= MAX_NAMES) sql.exec("DELETE FROM players WHERE id NOT IN (SELECT player FROM weekly WHERE plays > 0)");
   if (sql.exec<{ n: number }>("SELECT COUNT(*) n FROM players").one().n < 2 * MAX_NAMES) sql.exec("INSERT INTO players VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name", player, name);
 }
-export function readBoard(sql: SqlStorage, now: number, me: string | null): Board {
+/** Drops weeks that no board shows any more, and keeps their time in one row (week 0, no player), so that the hours of all time only grow. */
+export function dropOld(sql: SqlStorage, week: number) {
+  sql.exec("INSERT INTO weekly SELECT 0, '', '', SUM(plays), SUM(seconds) FROM weekly WHERE week > 0 AND week < ? HAVING COUNT(*) > 0 ON CONFLICT DO UPDATE SET plays = plays + excluded.plays, seconds = seconds + excluded.seconds", week);
+  sql.exec("DELETE FROM weekly WHERE week > 0 AND week < ?", week);
+}
+/** The hours that were played ever, and the players of this week. */
+export const playTime = (sql: SqlStorage, now: number) => ({
+  hours: Math.round(sql.exec<{ s: number }>("SELECT COALESCE(SUM(seconds), 0) s FROM weekly").one().s / 3600),
+  week: sql.exec<{ n: number }>("SELECT COUNT(DISTINCT player) n FROM weekly WHERE week = ? AND plays > 0", weekOf(now)).one().n,
+});
+export function readBoard(sql: SqlStorage, now: number, me: string | null): Omit<Board, "earners"> {
   const week = weekOf(now);
-  sql.exec("DELETE FROM weekly WHERE week < ?", week - 8);
+  dropOld(sql, week - 8);
   const rows = [...sql.exec<{ player: string; plays: number; games: number; seconds: number; name: string | null }>(
     "SELECT w.player, SUM(plays) plays, SUM(plays > 0) games, SUM(seconds) seconds, p.name FROM weekly w LEFT JOIN players p ON p.id = w.player WHERE week = ? GROUP BY w.player HAVING SUM(plays) > 0 ORDER BY plays DESC, games DESC, seconds DESC LIMIT 500", week)];
   const players = rows.map((r, i) => ({ rank: i + 1, name: r.name ?? defaultName(r.player), plays: r.plays, games: r.games, minutes: Math.round(r.seconds / 60), me: r.player === me }));

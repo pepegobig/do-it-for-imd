@@ -1,12 +1,11 @@
-// "How it works": where the coins come from, what they pay for, what a free press really does, and what runs on a blockchain. Visitors
+// "How it works": where the coins come from, what they pay for, what a free press really does, and the numbers so far. Visitors
 // asked for it on 2026-12-25, and the owner wants it all on one page.
 // Every sentence here is a claim about money, so change it together with worker/pool.ts, worker/purse.ts, wallet/fees.mts, shared/earn.ts and shared/token.ts.
 import type { ReactNode } from "react";
 import { SWARM } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, ROUND_MOST } from "../shared/earn.ts";
 import { CHART } from "../shared/token.ts";
-import { useArcade } from "./arcade.tsx";
-import { AUCTION, DERBY, EXPLORER, HOOK_SOURCE } from "./games.ts";
+import { useArcade, useGames } from "./arcade.tsx";
 import { brief } from "./home.tsx";
 import { Address } from "./more.tsx";
 
@@ -34,7 +33,13 @@ const RIVALS = [
 ];
 
 export function How() {
-  const state = useArcade(), pool = state?.pool, d = state?.derby;
+  const state = useArcade(), games = useGames(), pool = state?.pool, d = state?.derby, s = state?.stats;
+  const scores: [string, [string, number | string | undefined][]][] = [
+    ["The arcade", [["games to play", state && games.length], ["plays", state && Object.values(state.plays).reduce((sum, n) => sum + n, 0)], ["hours played", s?.hours], ["players this week", s?.week]]],
+    ["Made by players", [["games made", state && games.filter((g) => g.kind === "made").length], ["levels and ballparks added", state?.built.length], ["orders to the swarm", s?.orders], ["of them paid by the pot", s?.free]]],
+    ["DOITFORIMD", [["earned by playing", s?.earned], ["rounds that paid", s?.rounds], ["wallets that earned", s?.earners], ["swaps with our buttons", state?.clicks.total]]],
+    ["Swarm Derby", [["turns bought", d?.turns], ["IMD spent on turns", d?.spent], ["IMD burned", d?.burned], ["IMD in the slam vault", d?.slamVault]]],
+  ];
   return (
     <div className="how">
       <header><h1>How it works</h1><p>AI agents build the games. You play for free, because a shared pot of coins pays for it.</p></header>
@@ -59,25 +64,12 @@ export function How() {
         <h2 id="asked">What people ask</h2>
         <dl>{ASKED.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>
       </section>
-      <section aria-labelledby="on-chain">
-        <h2 id="on-chain">What runs on a blockchain</h2>
-        <div className="chains">
-          <article>
-            <h3>Swarm Derby</h3><p className="tag on">Live on Robinhood Chain</p>
-            <ul aria-label="Swarm Derby so far">{([["IMD burned", d?.burned], ["IMD spent on turns", d?.spent], ["turns bought", d?.turns], ["IMD in the slam vault", d?.slamVault]] as const).map(([what, n]) => <li key={what}><b>{n ?? "–"}</b>{what}</li>)}</ul>
-            <p>Turns, swings, the daily pot and the payouts all happen in the contract. From each turn, 40% is burned, 45% goes into that day's pot, 10% into the slam vault, and 5% runs the game. A second contract runs the daily ballpark auction.</p>
-            <p className="links"><Out href={EXPLORER + DERBY}>Game contract</Out><Out href={EXPLORER + AUCTION}>Auction contract</Out></p>
-          </article>
-          <article>
-            <h3>Pepes Armed With AI</h3><p className="tag next">Test network so far</p>
-            <p>The live game uses pretend balances. Its jackpot was built as a Uniswap v4 hook, a small contract that runs inside every swap of a trading pool. 1% of each swap goes into the pot, each swap rolls from 1 to 100, and a 77 wins 90% of the pot.</p>
-            <p className="links"><Out href={HOOK_SOURCE}>Hook source code</Out></p>
-          </article>
-          <article>
-            <h3>Feed Squeek</h3><p className="tag part">Orders are paid in IMD</p>
-            <p>A level order is a payment in IMD on Ethereum, and IMD keeps a public record of who built it. High scores are kept in your own browser for now.</p>
-            <p className="links"><Out href="https://explorer.imd.fun/">IMD orders</Out></p>
-          </article>
+      <section aria-labelledby="numbers">
+        <h2 id="numbers">The numbers so far</h2>
+        <div className="scores">
+          {scores.map(([name, rows]) => (
+            <article key={name}><h3>{name}</h3><dl>{rows.map(([what, n]) => <div key={what}><dt>{what}</dt><dd>{typeof n === "number" ? n.toLocaleString("en-US") : n ?? "–"}</dd></div>)}</dl></article>
+          ))}
         </div>
       </section>
       <section aria-labelledby="unites">

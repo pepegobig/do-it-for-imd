@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import type { Board, BoardRow } from "../shared/types.ts";
+import { shortAddress } from "../shared/earn.ts";
 import { count, player, useGames } from "./arcade.tsx";
+import { known } from "./earn.tsx";
 
 async function ask(name?: string): Promise<Board> {
   const r = await fetch("/api/board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ player, name }) });
@@ -20,14 +22,21 @@ export function Leaderboard() {
   const save = useMutation({ mutationFn: ask, onSuccess: (b) => { client.setQueryData(["board"], b); setName(null); } });
   const days = data ? Math.max(1, Math.ceil((data.endsAt - Date.now()) / 86_400_000)) : 0;
   function submit(e: FormEvent) { e.preventDefault(); if (name !== null) save.mutate(name); }
+  const mine = known() && shortAddress(known());
   return (
     <>
       <header className="intro">
-        <h1>This week</h1>
-        <p>Who played the most games since Monday. A play counts after 40 seconds in a game.{data ? ` The board starts again in ${count(days, "day")}.` : ""}</p>
+        <h1>Leaderboard</h1>
+        <p>Players count from Monday, and a play counts after 40 seconds in a game.{data ? ` They start again in ${count(days, "day")}.` : ""} Earners count from the first day.</p>
       </header>
       <div className="board">
-        <div>
+        <section aria-labelledby="players">
+          <h2 id="players">Players <small>this week</small></h2>
+          <form onSubmit={submit}>
+            <label>Your name<input value={name ?? data?.name ?? ""} onChange={(e) => { setName(e.target.value); save.reset(); }} maxLength={20} autoComplete="off" /></label>
+            <button className="button dark" type="submit" disabled={name === null || save.isPending}>Save</button>
+            {save.error && <p className="error" role="alert">{save.error.message}</p>}
+          </form>
           {data && data.players.length === 0 ? <p className="empty">Nobody is on the board yet. <Link to="/">Play a game</Link> for 40 seconds and you are first.</p> : (
             <table>
               <thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Plays</th><th scope="col">Games</th><th scope="col">Time</th></tr></thead>
@@ -37,19 +46,22 @@ export function Leaderboard() {
               </tbody>
             </table>
           )}
-        </div>
-        <aside>
-          <form onSubmit={submit}>
-            <label>Your name on the board<input value={name ?? data?.name ?? ""} onChange={(e) => { setName(e.target.value); save.reset(); }} maxLength={20} autoComplete="off" /></label>
-            <button className="button dark" type="submit" disabled={name === null || save.isPending}>Save name</button>
-            {save.error && <p className="error" role="alert">{save.error.message}</p>}
-          </form>
-          <h2>Most played</h2>
+        </section>
+        <section aria-labelledby="earners">
+          <h2 id="earners">Earners <small>all time</small></h2>
+          {data && data.earners.length === 0 ? <p className="empty">Nobody has earned DOITFORIMD yet.</p> : (
+            <table>
+              <thead><tr><th scope="col">Place</th><th scope="col">Wallet</th><th scope="col">Rounds</th><th scope="col">DOITFORIMD</th></tr></thead>
+              <tbody>{data?.earners.map((r, i) => <tr key={i} aria-current={r.wallet === mine ? "true" : undefined}><td>{i + 1}</td><th scope="row">{r.wallet}{r.wallet === mine && <small> you</small>}</th><td>{r.rounds}</td><td><b>{r.tokens.toLocaleString("en-US")}</b></td></tr>)}</tbody>
+            </table>
+          )}
+          <p className="soft">Earn some yourself: play a game with the label "Play to earn", or <Link to="/make" search={{ earn: true }}>make one</Link>.</p>
+          <h2>Most played <small>this week</small></h2>
           <ol className="most">
             {data?.games.map((g) => { const game = games.find((x) => x.id === g.game); return game && <li key={g.game}><Link to="/play/$game" params={{ game: g.game }}>{game.name}</Link><span>{count(g.plays, "play")}</span></li>; })}
             {data?.games.length === 0 && <li>No plays yet this week.</li>}
           </ol>
-        </aside>
+        </section>
       </div>
     </>
   );

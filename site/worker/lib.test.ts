@@ -361,3 +361,21 @@ test("only games that can be remixed and suit it are offered as play to earn", (
   assert.deepEqual(games.filter((g) => g.id.includes("aaaaaaaa") && canEarn(g)).map((g) => g.name), ["Plain"]);
   for (const no of ["doom", "changeme", "swarm-derby", "squeek-tap"]) assert.ok(!canEarn(CATALOG.find((g) => g.id === no)!), no);
 });
+
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { addTime, dropOld, playTime, readBoard, setUp } from "./board.ts";
+test("the hours of all time only grow, also when old weeks leave the leaderboard", () => {
+  const db = new DatabaseSync(":memory:");
+  const sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
+  setUp(sql);
+  const week = 7 * 86_400_000, now = Date.UTC(2026, 11, 25);
+  addTime(sql, now - 20 * week, "a", "x", 7200, true); addTime(sql, now - 12 * week, "b", "x", 3600, true);
+  dropOld(sql, weekOf(now) - 15); // the first one leaves
+  assert.equal(playTime(sql, now).hours, 3);
+  addTime(sql, now, "c", "x", 3600, true); addTime(sql, now, "c", "y", 40, false);
+  const board = readBoard(sql, now, "c"); // the second one leaves too
+  assert.deepEqual([board.players.length, board.me?.plays, board.people], [1, 1, 1]);
+  assert.deepEqual(playTime(sql, now), { hours: 4, week: 1 });
+  dropOld(sql, weekOf(now) - 8); // nothing is counted twice
+  assert.equal(playTime(sql, now).hours, 4);
+});

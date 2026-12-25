@@ -29,7 +29,7 @@ function Shell() {
       <nav className="top" aria-label="Main">
         <Link to="/" className="mark">Do It For IMD</Link>
         <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link><a href={SWARM} target="_blank" rel="noopener">IMD swarm</a></span>
-        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/how" hash="on-chain"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
+        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/how" hash="numbers"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
       </nav>
       <main id="main"><Outlet /></main>
       <NeedMore />
@@ -45,7 +45,7 @@ const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path, component });
 const router = createRouter({
   routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
-    getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "on-chain" }); }, // its content is on the page above
+    getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "numbers" }); }, // an old address
   }), createRoute({
     getParentRoute: () => root, path: "/remix/$game", component: Remix, validateSearch: (q: Record<string, unknown>): { earn?: true } => (q.earn === true ? { earn: true } : {}),
   }), createRoute({

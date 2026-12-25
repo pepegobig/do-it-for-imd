@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { MADE_HOST } from "../shared/catalog.ts";
-import { BUDGET, DAY_MOST, isRule, LEAST_SENT, LIMIT, ROUND_MOST, type Rule, ruleText } from "../shared/earn.ts";
+import { BUDGET, DAY_MOST, isRule, LEAST_SENT, LIMIT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
 import type { Earned } from "../shared/types.ts";
 import { count } from "./arcade.tsx";
 import { ask } from "./wallet.ts";
@@ -51,8 +51,7 @@ export function EarnBox({ value: e, set, example }: { value: EarnForm; set: (e: 
 
 // ── the player ──
 const KEY = "imd-earn-address";
-const known = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+export const known = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 /** The answer, or the reason why the site said no. Throws when no answer came. */
 async function post<T>(path: string, body: unknown): Promise<T | { problem: string }> {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

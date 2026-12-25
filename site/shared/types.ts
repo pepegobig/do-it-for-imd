@@ -35,9 +35,10 @@ export interface Season {
   tree: { open: boolean; wishes: number; pool: string; closesAt: number };
 }
 
-/** This week's leaderboard. `me` is the asking player's row, also when it is not in the first 50. */
+/** `earners`: who earned the most in play to earn games since the start, in whole DOITFORIMD. Only short addresses leave the Worker.
+ *  The rest is this week's leaderboard. `me` is the asking player's row, also when it is not in the first 50. */
 export interface BoardRow { rank: number; name: string; plays: number; games: number; minutes: number; me: boolean }
-export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number }
+export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number; earners: { wallet: string; tokens: number; rounds: number }[] }
 
 /** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
 export interface Made { earn?: Rule & { given?: number }; job: string; kind: "game" | "remix" | "hook"; name: string; of?: string; added: string; source: string | null; site: string | null; cover: boolean }
@@ -46,7 +47,11 @@ export interface Made { earn?: Rule & { given?: number }; job: string; kind: "ga
  *  round short, if anything did. paid: null when an earlier payment took it along. */
 export interface Earned { earned: number; due: number; limit: "day" | "game" | null; sent: { hash: string; sure: boolean; paid: number | null } | null }
 
+/** What the arcade counted since its start, for the scoreboard on /how. free: orders that the donations paid. earned is in DOITFORIMD. week: players of this week. */
+export interface Stats { hours: number; week: number; orders: number; free: number; earned: number; rounds: number; earners: number }
+
 export interface State {
+  stats: Stats | null;
   here: number;
   playing: Record<string, number>; // game id -> people
   plays: Record<string, number>;
