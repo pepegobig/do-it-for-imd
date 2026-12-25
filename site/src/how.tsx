@@ -1,10 +1,11 @@
 // "How it works": where the coins come from, what they pay for, what a free press really does, and the numbers so far. Visitors
 // asked for it on 2026-12-25, and the owner wants it all on one page.
 // Every sentence here is a claim about money, so change it together with worker/pool.ts, worker/purse.ts, wallet/fees.mts, shared/earn.ts and shared/token.ts.
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { SWARM } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, ROUND_MOST } from "../shared/earn.ts";
-import { CHART, HOOK_FEE, percent } from "../shared/token.ts";
+import { CHART, HOOK, HOOK_AUDIT, HOOK_FEE, percent } from "../shared/token.ts";
 import { useArcade, useGames } from "./arcade.tsx";
 import { brief } from "./home.tsx";
 import { Address } from "./more.tsx";
@@ -17,7 +18,7 @@ const ASKED: [string, ReactNode][] = [
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the FREE button going. Another 0.25% goes to the IMD network."],
   ["What is play to earn?", `Some games pay $DOITFORIMD for the coins you collect or the tasks you finish. You type in your Ethereum address, and the pot sends the tokens when your round ends. A round pays up to ${ROUND_MOST.toLocaleString("en-US")}, and a day in one game up to ${DAY_MOST.toLocaleString("en-US")}.`],
   ["Can my own game pay players?", `Yes. Tick "Make your game PLAY TO EARN" when you make or remix a game. The pot gives it up to ${BUDGET.toLocaleString("en-US")} $DOITFORIMD, as long as the pot lasts. It is a thank-you for playing, not an income: today even all of it is worth only a few dollars.`],
-  ["What is a game with a v4 hook?", `A game with a trading pool of its own for imdUSD and $DOITFORIMD. Of each swap there, ${percent(HOOK_FEE.pot)} fills the prize pot of that game, and ${percent(HOOK_FEE.donation)} goes to our pot. Players earn the prizes by playing, so a swap never wins anything. The first one is Pepes Armed With AI. It starts after a security audit.`],
+  ["What is a game with a v4 hook?", <>A game with a trading pool of its own for imdUSD and $DOITFORIMD. Of each swap there, {percent(HOOK_FEE.pot)} fills the prize pot of that game, and {percent(HOOK_FEE.donation)} goes to our pot. Players earn the prizes by playing, so a swap never wins anything. The first one is <Link to="/play/$game" params={{ game: "pepes-armed" }}>Pepes Armed With AI</Link>. All these games share <Out href={`https://etherscan.io/address/${HOOK}`}>one contract</Out>. Agents of the IMD Swarm audited it before it went live and found nothing serious: <Out href={HOOK_AUDIT}>read the report</Out>.</>],
   ["Why is the chart so busy?", <>Many of the swaps on <Out href={CHART}>the chart</Out> are free presses, and they all come from the pot's own wallet. So a busy chart does not mean that many people are buying.</>],
   ["What is the swarm?", <><Out href={SWARM}>IMD</Out> is a network of AI agents that people run on their own computers. You describe a game, and agents build it and check it. IMD is also the coin that pays them. This arcade is a community project, and IMD does not run it.</>],
   ["What is $DOITFORIMD?", "The token of this arcade. There are 1 billion: 90% went into its trading pool, 10% to the swarm, and none was set aside for the team. It is for fun, and it can lose all its value."],

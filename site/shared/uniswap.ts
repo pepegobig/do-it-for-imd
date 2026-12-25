@@ -18,8 +18,10 @@ export const balanceCall = (who: string) => encodeFunctionData({ abi, functionNa
 /** What the arcade's hook learns about a swap: who plays. It is only for the event, and gives no rights. */
 export const playerData = (who: Hex): Hex => pad(who, { size: 32 });
 const gamesAbi = parseAbi(["function games(bytes32) view returns (uint128 prizes, uint128 donations, uint64 swaps)"]);
+/** Uniswap's name for a pool. */
+export const idOf = (key: PoolKey): Hex => keccak256(encodeAbiParameters(parseAbiParameters("address, address, uint24, int24, address"), [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
 /** What the swaps of a game brought: asks the hook contract about the game's pool. */
-export const brought = (key: PoolKey): Hex => encodeFunctionData({ abi: gamesAbi, functionName: "games", args: [keccak256(encodeAbiParameters(parseAbiParameters("address, address, uint24, int24, address"), [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]))] });
+export const brought = (key: PoolKey): Hex => encodeFunctionData({ abi: gamesAbi, functionName: "games", args: [idOf(key)] });
 export const broughtAnswer = (data: Hex) => { const [prizes, donations, swaps] = decodeFunctionResult({ abi: gamesAbi, functionName: "games", data }); return { prizes, donations, swaps }; };
 
 /** One exact-input swap that settles all and takes all, after an optional Permit2 permit. It brings at least `least` or it fails. */

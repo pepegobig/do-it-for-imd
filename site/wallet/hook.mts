@@ -10,7 +10,8 @@ import { concat, createPublicClient, createWalletClient, encodeAbiParameters, en
 import { privateKeyToAccount } from "viem/accounts";
 import { mainnet } from "viem/chains";
 import { DONATE } from "../shared/catalog.ts";
-import { POOL_MANAGER, poolOf, TOKEN } from "../shared/token.ts";
+import { POOL_ID, POOL_MANAGER, poolOf, TOKEN } from "../shared/token.ts";
+import { idOf } from "../shared/uniswap.ts";
 import { ETHEREUM } from "../worker/rpc.ts";
 
 const PLAYERS = "0xd35Fed78f295Ae87fBf705C1b405C6c14aa31676"; // the players' wallet, which sends the prizes (FREE_WALLET in ../wrangler.jsonc)
@@ -34,6 +35,14 @@ const text = fs.readFileSync(process.env.KEYS_FILE!, "utf8"), at = text.indexOf(
 if (!key) throw new Error("no key of the donation wallet");
 const from = privateKeyToAccount(key[1] as `0x${string}`), transport = fallback((process.env.RPC ? [process.env.RPC] : ETHEREUM).map((url) => http(url, { timeout: 15_000 })));
 const pub = createPublicClient({ chain: mainnet, transport }), wallet = createWalletClient({ account: from, chain: mainnet, transport });
+/** The hook cannot be repaired later, so everything that was fixed at the deployment is read back before a game's pool opens. */
+async function check() {
+  const abi = parseAbi([KEY, "function homePool() view returns (PoolKey)", "function prizes() view returns (address)", "function donations() view returns (address)", "function poolManager() view returns (address)"]), ask = { address: hook, abi } as const;
+  const [pool, prizes, donations, manager] = await Promise.all([pub.readContract({ ...ask, functionName: "homePool" }), pub.readContract({ ...ask, functionName: "prizes" }), pub.readContract({ ...ask, functionName: "donations" }), pub.readContract({ ...ask, functionName: "poolManager" })]);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  if (!same(idOf(pool), POOL_ID) || !same(prizes, PLAYERS) || !same(donations, DONATE) || !same(manager, POOL_MANAGER)) throw new Error("the hook on Ethereum has other settings");
+  console.log(`checked: home pool ${idOf(pool)}, prizes to ${prizes}, donations to ${donations}`);
+}
 const there = async () => ((await pub.getCode({ address: hook })) ?? "0x") !== "0x";
 
 async function send(name: string, tx: { to: `0x${string}`; data: `0x${string}` }) {
@@ -52,6 +61,11 @@ if (what === "open") {
   const game = Number(number);
   if (!Number.isInteger(game) || game < 1 || game > 32_767) throw new Error("a game's number is 1 to 32767");
   if (!(await there())) throw new Error("the hook is not on Ethereum yet");
-  await send(`pool of game ${game}`, { to: POOL_MANAGER, data: encodeFunctionData({ abi: parseAbi([KEY, "function initialize(PoolKey key, uint160 sqrtPriceX96) returns (int24)"]), args: [{ ...home, fee: 0, tickSpacing: game, hooks: hook }, 2n ** 96n] }) });
-} else if (await there()) console.log("the hook is on Ethereum");
+  await check();
+  const key = { ...home, fee: 0, tickSpacing: game, hooks: hook };
+  // Anybody may open a game's pool, and it is the same pool then: its price means nothing.
+  const slot = keccak256(encodeAbiParameters(parseAbiParameters("bytes32, uint256"), [idOf(key), 6n])), state = await pub.readContract({ address: POOL_MANAGER, abi: parseAbi(["function extsload(bytes32) view returns (bytes32)"]), functionName: "extsload", args: [slot] });
+  if (BigInt(state) !== 0n) console.log(`the pool of game ${game} is open: ${idOf(key)}`);
+  else await send(`pool of game ${game}`, { to: POOL_MANAGER, data: encodeFunctionData({ abi: parseAbi([KEY, "function initialize(PoolKey key, uint160 sqrtPriceX96) returns (int24)"]), args: [key, 2n ** 96n] }) });
+} else if (await there()) { console.log("the hook is on Ethereum"); await check(); }
 else await send("hook", { to: DEPLOYER, data: concat([salt, code]) });
