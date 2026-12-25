@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { findGame, MADE_HOST, openAdds, remixable } from "../shared/catalog.ts";
+import { findGame, MADE_HOST, remixable } from "../shared/catalog.ts";
 import type { Rule } from "../shared/earn.ts";
-import { count, useArcade, useGames, usePlaying } from "./arcade.tsx";
+import { count, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Earn, EarnBox, earnOrder, NO_EARN } from "./earn.tsx";
 import { ORDER_PRICE } from "./games.ts";
@@ -30,30 +30,6 @@ const IDEAS: Record<"game" | "hook", [string, string][]> = {
 function useResume(resume: () => void) {
   const once = useRef(false);
   useEffect(() => { if (!once.current) { once.current = true; resume(); } });
-}
-
-function LevelReady() {
-  const state = useArcade(), built = state?.built ?? [];
-  return (
-    <section className="block" aria-labelledby="ready">
-      <div className="head"><h2 id="ready">Add to a game that is already here</h2></div>
-      <ul className="ready">
-        {openAdds(state?.season, Date.now()).map((a) => {
-          const game = findGame(a.id)!, last = built.filter((b) => b.game === a.id);
-          return (
-            <li key={a.id}>
-              <img src={game.art} alt="" width="720" height="450" loading="lazy" />
-              <div>
-                <h3>{game.name}</h3><p>{a.what}</p><p className="soft">{a.price}</p>
-                {last[0] && <p className="soft">Added so far: {last.map((b) => b.name).join(", ")}</p>}
-                {a.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button dark">{a.action}</Link> : <Link to="/play/$game" params={{ game: a.id }} className="button dark">{a.to === "game" ? a.action : "Open it"}</Link>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
 }
 
 export function Make() {
@@ -116,7 +92,6 @@ export function Make() {
           </ol>
         </div>
       </form>
-      {type !== "level" && <LevelReady />}
       {mine.length > 0 && (
         <section className="block">
           <div className="head"><h2>Your orders</h2></div>
