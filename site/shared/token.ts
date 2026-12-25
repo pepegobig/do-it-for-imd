@@ -22,3 +22,8 @@ export function poolOf(token: string): PoolKey {
   const [currency0, currency1] = [token, IMDUSD].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1)) as [`0x${string}`, `0x${string}`];
   return { currency0, currency1, fee: 12_500, tickSpacing: 60, hooks: "0x784ff9a3ac5d88a30bfff6f7f2a270161fbe6000" };
 }
+
+/** What a game with a v4 hook takes of each swap, in hundredths of a percent (the owner, 2026-12-25): for the prize pot of the game, and for the
+ *  donations. The orders and the page both use it. */
+export const HOOK_FEE = { pot: 75, donation: 25 };
+export const percent = (n: number) => `${n / 100}%`;

@@ -1,7 +1,8 @@
 // Orders that visitors place with IMD. This Worker writes the order text, asks IMD for a quote and passes the signed payment
 // on. A visitor pays from their own wallet, or takes a free order, which free.ts pays with donations.
 // It stores no order: the visitor's browser keeps the order's token, which only reads and pays that one order.
-import { findGame, remixable } from "../shared/catalog.ts";
+import { DONATE, findGame, remixable } from "../shared/catalog.ts";
+import { HOOK_FEE, IMDUSD, percent, TOKEN } from "../shared/token.ts";
 import type { Made } from "../shared/types.ts";
 import { listName } from "./board.ts";
 import { isRule, ROUND_MOST, type Rule, ruleIn, ruleLine } from "../shared/earn.ts";
@@ -90,32 +91,39 @@ Add an MIT LICENSE file, a README.md that names the controls, and ${COVER} Befor
   return { action: "job.open", input: { objective, skill: "build-website", ipfs: true, github: true } };
 }
 
-/** A test token needs a name and a symbol. Both come from the game's name. */
-export const symbolOf = (name: string) => "T" + (name.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6) || "GAME");
-
-/** A game around a Uniswap v4 hook, on the Sepolia test network. A mainnet version needs an audit and a person's decision. */
+/** A game around a Uniswap v4 hook of its own, in a pool of its own. The pool is meant for imdUSD and DOITFORIMD. IMD opens pools on the Sepolia
+ *  test network only against Sepolia ETH, so ETH plays the part of imdUSD there, and a test on a fork proves the hook with the real pair.
+ *  A version with real money needs an audit and a person's decision. */
 export function hookOrder(f: Fields): Order {
   const idea = words(f.idea, 1500, 20, "Tell us what the game is, and what a swap does in it.");
-  const name = words(f.name, 40, 3, "A game with a hook needs a name.");
+  const name = words(f.name, 40, 3, "A game with a hook needs a name."), { pot, donation } = HOOK_FEE;
   const request = `${MARK.hook}
 Game: ${name}
 Look: ${lookOf(f.look)}
 
-A small browser game with a Uniswap v4 hook, on the Sepolia test network only.
+Release a small browser game with a Uniswap v4 hook of its own, on the Sepolia test network only. Build and test the hook, have it reviewed independently, and deploy it with its token and its pool. Then build the website of the game against the live deployment, and publish that website at a public address on IPFS, where people play it.
 ${IDEA}
 <<<
 ${idea}
 >>>
-Token name: ${name} Test. Token symbol: ${symbolOf(name)}. It is a test token without value.
-Contract: one immutable Uniswap v4 hook in Solidity with Foundry tests, including fuzz tests of every payout. No owner, no upgrade, no pause, no fee setter and no withdrawal path: value leaves the hook only by the rules of the game. The hook takes at most 1% of a swap. It emits an event for every change that the website shows. An independent adversarial review of the contract is part of this order, before the deployment.
-Website: one static site. The game is playable without a wallet in a practice mode, which starts at once. With a wallet on Sepolia it plays against the hook. It reads the chain only through https://ethereum-sepolia-rpc.publicnode.com, and it still works when that server does not answer. The first screen says: Test network. Test money only. It runs inside a frame that fills the window, on phones and computers. No ads, tracking or promises about prices.
+Pool: each hook game of this arcade plays in a pool of its own with two coins, the money coin and the game coin. On Ethereum they will be imdUSD (${IMDUSD}) and DOITFORIMD (${TOKEN}), the arcade's token. Both are plain ERC-20 tokens with 18 decimals. This order is the test version: Sepolia ETH stands in for imdUSD, and the launch token stands in for DOITFORIMD.
+Token name: DOITFORIMD Test. Token symbol: TDOIT. It is a test token without value.
+Contract: one immutable Uniswap v4 hook in Solidity with Foundry tests, including fuzz tests of every payout. Its constructor takes the pool manager, the money coin (the zero address means ETH), the game coin and the donation wallet, so the same code serves the test pair and the real pair. The hook belongs to this game alone: it serves the one pool of its own two coins and refuses every other pool.
+Fee: the hook takes ${percent(pot + donation)} of the money side of every swap, buys and sells alike. ${percent(pot)} goes into the prize pot of the game. ${percent(donation)} is kept apart for the arcade's donation wallet ${DONATE}, which lets other people play for free. Anyone can call the function that sends it there, and it can go nowhere else. These numbers are fixed, whatever the idea says.
+Safety: no owner, no upgrade, no pause, no fee setter and no withdrawal path. The prize pot pays only by the rules of the game. A payout that fails must never block a swap. The player is the address in hookData, and a swap without one goes through and counts for nobody. The hook emits an event for every change that the website shows.
+Proof for the real pair: one Foundry test runs on a fork of Ethereum. It opens a pool of the real imdUSD and DOITFORIMD with this hook, swaps both ways, and checks both parts of the fee and one payout. An independent adversarial review of the contract is part of this order, before the deployment.
+Website (the part that players see): one static site, hosted on IPFS under a public address. The game is playable without a wallet in a practice mode, which starts at once. With a wallet on Sepolia it plays against the hook, and it always shows the prize pot. It reads the chain only through https://ethereum-sepolia-rpc.publicnode.com, and it still works when that server does not answer. The first screen says: Test network. Test money only. It runs inside a frame that fills the window, on phones and computers. No ads, tracking or promises about prices.
 ${ORIGINAL} Add an MIT LICENSE file and, in the website, ${COVER}`;
   return { action: "workflow.open", input: {
-    request, context: "Sepolia test network only. Source code published to GitHub, website hosted on IPFS. No owner and no admin.",
+    request, context: "Sepolia test network only. GitHub publication and IPFS hosting are approved. The website is the game itself. No owner and no admin.",
     draft: {
-      objective: `${MARK.hook}\nGame: ${name}\nBuild the hook with tests and an independent review, deploy it on Sepolia, then build the game's website against the live deployment.`,
+      objective: `${MARK.hook}\nGame: ${name}\nBuild the hook with tests, a fork test with the real imdUSD and DOITFORIMD, and an independent review, deploy it on Sepolia, then build the website of the game against the live deployment and publish it on IPFS.`,
       shape: "chain", onchain: "univ4_hook", chainId: 11155111, github: true, ipfs: true,
-      steps: [{ skill: "build-contract-project" }, { skill: "frontend-for-contract" }, { skill: "adversarial-review" }],
+      steps: [
+        { skill: "build-contract-project", objective: "The hook of the game with its token and its pool, and all tests, also the fork test with the real pair." },
+        { skill: "frontend-for-contract", objective: "The website of the game: practice mode without a wallet, play against the live hook with one, and the prize pot. It is published on IPFS at a public address." },
+        { skill: "adversarial-review", objective: "An independent review of the hook: every way to take or block the prize pot, the donations or the swaps." },
+      ],
     },
     permissions: { github: true, ipfs: true, onchain: { kind: "univ4_hook", chainId: 11155111 } },
   } };

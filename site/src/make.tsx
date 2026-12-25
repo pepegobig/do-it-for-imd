@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react";
 import { findGame, MADE_HOST, remixable } from "../shared/catalog.ts";
 import { LIMIT, type Rule } from "../shared/earn.ts";
+import { HOOK_FEE, percent } from "../shared/token.ts";
 import { count, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Earn, EarnBox, earnOrder, NO_EARN } from "./earn.tsx";
@@ -20,7 +21,7 @@ const IDEAS: Record<"game" | "hook", [string, string][]> = {
     ["Tiny Trains", "Draw tracks so that every tiny train reaches the station of its colour before two of them crash. A level is a map with trains and stations."],
   ],
   hook: [
-    ["Lucky Lighthouse", "Keep the lighthouse burning. Every swap feeds the lamp with 1% of the trade, and when the lamp is full it pays a random swapper of the last hour."],
+    ["Lucky Lighthouse", "Keep the lighthouse burning. Every swap feeds the lamp, and when the lamp is full it pays a random swapper of the last hour."],
     ["Dragon Hoard", "Every swap adds gold to a sleeping dragon's hoard. The swap that wakes the dragon takes most of the gold, and nobody knows when it wakes."],
     ["Tug of War", "Buyers pull the rope left and sellers pull it right. When the flag crosses a line, the winning side shares the pot."],
   ],
@@ -58,7 +59,7 @@ export function Make() {
           <label><input type="radio" name="kind" checked={!hook} onChange={() => choose()} />
             <b>A game with levels</b><span>Free to play and made to grow: its levels are built so that the swarm can add more.</span><small>Usually 45 minutes to 2 hours</small></label>
           <label><input type="radio" name="kind" checked={hook} onChange={() => choose("hook")} />
-            <b>A game with a v4 hook</b><span>The game lives inside a Uniswap v4 trading pool, so every swap is a move. It starts on a test network with test money.</span><small>Usually 2 to 4 hours</small></label>
+            <b>A game with a v4 hook</b><span>The game lives in a $DOITFORIMD trading pool of its own, so every swap is a move. It starts on a test network with test money.</span><small>Usually 2 to 4 hours</small></label>
         </fieldset>}
         <div className="order">
           <div className="sheet">
@@ -79,7 +80,8 @@ export function Make() {
               <>
                 <li><h3>The swarm writes the hook</h3><p>One agent writes and tests the contract. Other agents try to break it before it goes on the test network.</p></li>
                 <li><h3>Then it builds the game</h3><p>The game has a practice mode, so everybody can play it here without a wallet.</p></li>
-                <li><h3>Real money comes later</h3><p>The best hook games can move to Ethereum with IMD, and with $DOITFORIMD. Each one needs a security audit first.</p></li>
+                <li><h3>Swaps fill the prize pot</h3><p>The hook and the pool belong to your game alone. Of each swap, {percent(HOOK_FEE.pot)} goes into the prize pot of the game, and {percent(HOOK_FEE.donation)} lets other people play for free.</p></li>
+                <li><h3>Real money comes later</h3><p>The best hook games can move to Ethereum, with a pool of imdUSD and $DOITFORIMD. Each one needs a security audit first.</p></li>
               </>
             ) : (
               <>
