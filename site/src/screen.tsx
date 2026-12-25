@@ -50,7 +50,7 @@ export function Games({ state, now }: { state: State | undefined; now: number })
       {!!rows?.earn.length && <Row title="Play to earn" items={rows.earn} later={1000} draw={(g) => <Tile game={g} short lazy playing={live(g)} say={[g.earn!.coin && `${g.earn!.coin} per coin`, g.earn!.task && `${g.earn!.task} per task`].filter(Boolean).join(", ")} />} />}
       <section className={rows?.earn.length ? "invite small" : "invite"} aria-label="Make a play to earn game">
         {!rows?.earn.length && <h2>Play to earn</h2>}
-        <p><b>{rows?.earn.length ? "Yours could be next." : "Be the first to make one."}</b> Describe a game and tick one box. Players then earn DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
+        <p><b>{rows?.earn.length ? "Yours could be next." : "Be the first to make one."}</b> Describe a game and tick one box. Players then earn $DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
         <Link to="/make" search={{ earn: true }} className="button dark">Make a play to earn game</Link>
       </section>
       <section aria-labelledby="rest">

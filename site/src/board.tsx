@@ -49,9 +49,9 @@ export function Leaderboard() {
         </section>
         <section aria-labelledby="earners">
           <h2 id="earners">Earners <small>all time</small></h2>
-          {data && data.earners.length === 0 ? <p className="empty">Nobody has earned DOITFORIMD yet.</p> : (
+          {data && data.earners.length === 0 ? <p className="empty">Nobody has earned $DOITFORIMD yet.</p> : (
             <table>
-              <thead><tr><th scope="col">Place</th><th scope="col">Wallet</th><th scope="col">Rounds</th><th scope="col">DOITFORIMD</th></tr></thead>
+              <thead><tr><th scope="col">Place</th><th scope="col">Wallet</th><th scope="col">Rounds</th><th scope="col">$DOITFORIMD</th></tr></thead>
               <tbody>{data?.earners.map((r, i) => <tr key={i} aria-current={r.wallet === mine ? "true" : undefined}><td>{i + 1}</td><th scope="row">{r.wallet}{r.wallet === mine && <small> you</small>}</th><td>{r.rounds}</td><td><b>{r.tokens.toLocaleString("en-US")}</b></td></tr>)}</tbody>
             </table>
           )}

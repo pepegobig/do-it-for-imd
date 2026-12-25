@@ -20,7 +20,7 @@ export function HookSign() {
   const [back, setBack] = useState(false), [amount, setAmount] = useState("1"), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [done, setDone] = useState(0);
   const [link, setLink] = useState("");
   const [real, setReal] = useState<bigint | null>(null); // the pool's own answer for this amount, after a first press
-  const [from, to] = back ? ["DOITFORIMD", "imdUSD"] : ["imdUSD", "DOITFORIMD"], per = state?.tokensPerImdusd ?? null, value = units(amount);
+  const [from, to] = back ? ["$DOITFORIMD", "imdUSD"] : ["imdUSD", "$DOITFORIMD"], per = state?.tokensPerImdusd ?? null, value = units(amount);
   const about = real ?? (per && value ? (back ? value / BigInt(per) : value * BigInt(per)) : null);
 
   function turn() { setBack(!back); setNote(""); setLink(""); setReal(null); setAmount(back ? "1" : per ?? "50000"); }
@@ -31,7 +31,7 @@ export function HookSign() {
     try {
       const { swap, lastSwap, PriceMoved } = await import("./swap.ts");
       const last = await lastSwap();
-      if (last) return setNote(`your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "DOITFORIMD" : "imdUSD"}. press again for another one.`);
+      if (last) return setNote(`your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "$DOITFORIMD" : "imdUSD"}. press again for another one.`);
       const got = await swap(TOKEN, back, value, about, setNote).catch((e: unknown) => {
         if (!(e instanceof PriceMoved)) throw e;
         setReal(e.now); setNote(`for this amount you get about ${nice(e.now)} ${to}. press again to swap.`);
@@ -49,7 +49,7 @@ export function HookSign() {
       const id = pressId(back ? "sell" : "buy");
       const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back, id }) });
       const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; sure?: boolean; paid?: string; got?: string | null; back?: boolean };
-      const [gave, took] = out.back ? ["DOITFORIMD", "imdUSD"] : ["imdUSD", "DOITFORIMD"]; // the pot swaps the way that it can pay for
+      const [gave, took] = out.back ? ["$DOITFORIMD", "imdUSD"] : ["imdUSD", "$DOITFORIMD"]; // the pot swaps the way that it can pay for
       pressEnded(id, r.status, out.sure);
       if (r.status === 402) needMore(out.coin ?? from);
       if (!r.ok || !out.hash) return setNote(`${(out.problem ?? "that did not work. please try again.").replace(/^\w/, (c) => c.toLowerCase())}`);
@@ -78,7 +78,7 @@ export function HookSign() {
         <div>
           <h2 id="why-title">What do the buttons do?</h2>
           <p><b>The yellow one is free.</b> It swaps coins from the donation pot, not yours. What it buys goes back into the pot, and you need no wallet. It earns nothing: it is there to try a real swap.</p>
-          <p><b>The pink one swaps your own coins.</b> You keep what you get, and 1% goes into the pot. When you buy DOITFORIMD, that 1% buys IMD for new games.</p>
+          <p><b>The pink one swaps your own coins.</b> You keep what you get, and 1% goes into the pot. When you buy $DOITFORIMD, that 1% buys IMD for new games.</p>
           <p><b>The pot lets people play for free.</b> Donations and that 1% fill it.</p>
           <p className="ends"><Link to="/how" className="button">How it all works</Link><button type="button" className="ghost" popoverTarget="why" popoverTargetAction="hide">Close</button></p>
         </div>

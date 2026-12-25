@@ -37,6 +37,8 @@ export async function readPool(wallet: string, servers = ETHEREUM): Promise<Pool
 
 // ── what the donations can pay for ──
 export type Coin = "IMD" | "ETH" | "imdUSD" | "DOITFORIMD";
+/** The name of a coin as the page writes it. */
+export const shown = (coin: Coin) => (coin === "DOITFORIMD" ? "$DOITFORIMD" : coin);
 export type Free = "order" | "wish" | "change" | "buy" | "sell" | "prize"; // prize: what a play to earn game pays
 const ONE = 10n ** 18n, MILLI = ONE / 1000n;
 const FEE = (3n * MILLI) / 10n; // the network fee of one free action must fit in this

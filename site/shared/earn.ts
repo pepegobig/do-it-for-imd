@@ -24,7 +24,7 @@ export function ruleIn(objective: string | undefined): Rule | null {
   return rule && isRule(rule) ? rule : null;
 }
 /** "10 DOITFORIMD for each coin and 50 for each task" */
-export const ruleText = (r: Rule) => [r.coin && `${r.coin} DOITFORIMD for each coin`, r.task && `${r.task}${r.coin ? "" : " DOITFORIMD"} for each task`].filter(Boolean).join(" and ");
+export const ruleText = (r: Rule) => [r.coin && `${r.coin} $DOITFORIMD for each coin`, r.task && `${r.task}${r.coin ? "" : " $DOITFORIMD"} for each task`].filter(Boolean).join(" and ");
 
 /** 0x12ab…cd34 */
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`.toLowerCase();

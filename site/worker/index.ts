@@ -5,7 +5,7 @@ import type { Board, Built, Derby, Earned, Made, Season, State, Stats } from "..
 import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
-import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
+import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
 import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, playerAddress, sendPrize, type Sent, swapDay } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
@@ -135,8 +135,8 @@ export class Arcade extends DurableObject<Env> {
     const per = snap.token?.per ?? null, held = heldOf(pool, snap.token?.held ?? null, this.unpaid()), first = firstPaid(options, held, per);
     if ("what" in first) return this.protect(spendOf(first.what), held, id, visitor) ?? first;
     log("donations_low", { what: options.join(" or "), ...first });
-    return first.soon ? { problem: `The pot is waiting for more ${first.coin}. It is refilled once an hour, so please try again a little later.`, status: 503 }
-      : { problem: `The donated ${first.coin} is used up.`, status: 402, coin: first.coin };
+    return first.soon ? { problem: `The pot is waiting for more ${shown(first.coin)}. It is refilled once an hour, so please try again a little later.`, status: 503 }
+      : { problem: `The donated ${shown(first.coin)} is used up.`, status: 402, coin: shown(first.coin) };
   }
   /** Stops a script that would empty the donations. Nothing happens between the count and the note, so many requests at once are counted right. */
   private protect(what: Spend, held: ReturnType<typeof heldOf>, id: string, visitor: string): Refusal | null {
@@ -231,10 +231,10 @@ export class Arcade extends DurableObject<Env> {
   /** Starts a round. Nobody starts one that cannot pay. */
   openRound(visitor: string, job: string, address: string, rule: Rule): { round: string; due: number } | Refusal {
     const sql = this.ctx.storage.sql, now = Date.now(), snap = this.snapshot();
-    if (this.given(job) >= BUDGET) return { problem: `This game gave away all of its ${BUDGET.toLocaleString("en-US")} DOITFORIMD. You can still play it for fun.`, status: 409 };
-    if (this.today(job, visitor, address) >= DAY_MOST) return { problem: `You earned ${DAY_MOST.toLocaleString("en-US")} DOITFORIMD in this game today, and that is the most for one day. You can still play it for fun.`, status: 409 };
+    if (this.given(job) >= BUDGET) return { problem: `This game gave away all of its ${BUDGET.toLocaleString("en-US")} $DOITFORIMD. You can still play it for fun.`, status: 409 };
+    if (this.today(job, visitor, address) >= DAY_MOST) return { problem: `You earned ${DAY_MOST.toLocaleString("en-US")} $DOITFORIMD in this game today, and that is the most for one day. You can still play it for fun.`, status: 409 };
     const no = snap?.pool && missing("prize", heldOf(snap.pool, snap.token?.held ?? null, this.unpaid()), snap.token?.per ?? null);
-    if (no && !no.soon) return { problem: `The pot needs more ${no.coin} before this game can pay again. You can still play it for fun.`, status: 409 };
+    if (no && !no.soon) return { problem: `The pot needs more ${shown(no.coin)} before this game can pay again. You can still play it for fun.`, status: 409 };
     sql.exec("DELETE FROM rounds WHERE amount = 0 AND (at < ? OR (payout IS NULL AND job = ? AND visitor = ? AND address = ?))", now - ROUND_LASTS, job, visitor, address);
     const round = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task) VALUES (?, ?, ?, ?, ?, ?, ?)", round, job, visitor, address, now, rule.coin, rule.task);

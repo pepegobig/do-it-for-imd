@@ -57,7 +57,7 @@ export class PriceMoved extends WalletError { readonly now: bigint; constructor(
 /** Swaps `amount` (18 decimals) and returns how much arrived. `seen` is the estimate on the page: the swap brings at least 97% of
  *  it, or of the pool's present answer when that is more, or it does not happen. `say` tells the visitor what the wallet asks for. */
 export async function swap(token: string, sell: boolean, amount: bigint, seen: bigint | null, say: (step: string) => void): Promise<bigint> {
-  const key = poolOf(token), [input, output, name] = sell ? [token, IMDUSD, "DOITFORIMD"] : [IMDUSD, token, "imdUSD"], zeroForOne = key.currency0.toLowerCase() === input.toLowerCase();
+  const key = poolOf(token), [input, output, name] = sell ? [token, IMDUSD, "$DOITFORIMD"] : [IMDUSD, token, "imdUSD"], zeroForOne = key.currency0.toLowerCase() === input.toLowerCase();
   say("open your wallet to connect");
   const account = (await connect(false)) as Hex;
   if ((await balanceOf(input, account)) < amount) throw new WalletError(`this wallet does not hold that much ${name} on Ethereum.`);

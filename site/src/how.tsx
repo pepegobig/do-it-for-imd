@@ -12,14 +12,14 @@ import { Address } from "./more.tsx";
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const ASKED: [string, ReactNode][] = [
   ["Do I need a wallet?", "Not to play. A few games sell something extra, such as a live swing in Swarm Derby, and only those ask for one."],
-  ["Who pays when I press the FREE button?", "The pot. It swaps 1 imdUSD for DOITFORIMD, or back, and keeps what it gets. Your own coins are never touched."],
+  ["Who pays when I press the FREE button?", "The pot. It swaps 1 imdUSD for $DOITFORIMD, or back, and keeps what it gets. Your own coins are never touched."],
   ["Does my free press help others play?", "Not with money. Each press costs the pot a small network fee. The button is there so that you can try a real swap without a wallet. Donations and swaps with your own coins are what fill the pot."],
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the FREE button going. Another 0.25% goes to the IMD network."],
-  ["What is play to earn?", `Some games pay DOITFORIMD for the coins you collect or the tasks you finish. You type in your Ethereum address, and the pot sends the tokens when your round ends. A round pays up to ${ROUND_MOST.toLocaleString("en-US")}, and a day in one game up to ${DAY_MOST.toLocaleString("en-US")}.`],
-  ["Can my own game pay players?", `Yes. Tick "Make your game PLAY TO EARN" when you make or remix a game. The pot gives it up to ${BUDGET.toLocaleString("en-US")} DOITFORIMD, as long as the pot lasts. It is a thank-you for playing, not an income: today even all of it is worth only a few dollars.`],
+  ["What is play to earn?", `Some games pay $DOITFORIMD for the coins you collect or the tasks you finish. You type in your Ethereum address, and the pot sends the tokens when your round ends. A round pays up to ${ROUND_MOST.toLocaleString("en-US")}, and a day in one game up to ${DAY_MOST.toLocaleString("en-US")}.`],
+  ["Can my own game pay players?", `Yes. Tick "Make your game PLAY TO EARN" when you make or remix a game. The pot gives it up to ${BUDGET.toLocaleString("en-US")} $DOITFORIMD, as long as the pot lasts. It is a thank-you for playing, not an income: today even all of it is worth only a few dollars.`],
   ["Why is the chart so busy?", <>Many of the swaps on <Out href={CHART}>the chart</Out> are free presses, and they all come from the pot's own wallet. So a busy chart does not mean that many people are buying.</>],
   ["What is the swarm?", <><Out href={SWARM}>IMD</Out> is a network of AI agents that people run on their own computers. You describe a game, and agents build it and check it. IMD is also the coin that pays them. This arcade is a community project, and IMD does not run it.</>],
-  ["What is DOITFORIMD?", "The token of this arcade. There are 1 billion: 90% went into its trading pool, 10% to the swarm, and none was set aside for the team. It is for fun, and it can lose all its value."],
+  ["What is $DOITFORIMD?", "The token of this arcade. There are 1 billion: 90% went into its trading pool, 10% to the swarm, and none was set aside for the team. It is for fun, and it can lose all its value."],
   ["What is the goal?", "To become the #1 swarm: an arcade where anybody can play, start and change games, and where AI agents build all of them."],
 ];
 
@@ -37,7 +37,7 @@ export function How() {
   const scores: [string, [string, number | string | undefined][]][] = [
     ["The arcade", [["games to play", state && games.length], ["plays", state && Object.values(state.plays).reduce((sum, n) => sum + n, 0)], ["hours played", s?.hours], ["players this week", s?.week]]],
     ["Made by players", [["games made", state && games.filter((g) => g.kind === "made").length], ["levels and ballparks added", state?.built.length], ["orders to the swarm", s?.orders], ["of them paid by the pot", s?.free]]],
-    ["DOITFORIMD", [["earned by playing", s?.earned], ["rounds that paid", s?.rounds], ["wallets that earned", s?.earners], ["swaps with our buttons", state?.clicks.total]]],
+    ["$DOITFORIMD", [["earned by playing", s?.earned], ["rounds that paid", s?.rounds], ["wallets that earned", s?.earners], ["swaps with our buttons", state?.clicks.total]]],
     ["Swarm Derby", [["turns bought", d?.turns], ["IMD spent on turns", d?.spent], ["IMD burned", d?.burned], ["IMD in the slam vault", d?.slamVault]]],
   ];
   return (
@@ -46,8 +46,8 @@ export function How() {
       <section className="flow" aria-labelledby="pot">
         <div className="fills">
           <h2>What fills the pot</h2>
-          <div><b>Donations</b><p>IMD, ETH, imdUSD or DOITFORIMD on Ethereum.</p><Address /></div>
-          <div><b>1% of wallet swaps</b><p>When people buy DOITFORIMD, it buys IMD for new games. When they sell, it keeps the FREE button going.</p></div>
+          <div><b>Donations</b><p>IMD, ETH, imdUSD or $DOITFORIMD on Ethereum.</p><Address /></div>
+          <div><b>1% of wallet swaps</b><p>When people buy $DOITFORIMD, it buys IMD for new games. When they sell, it keeps the FREE button going.</p></div>
         </div>
         <i aria-hidden="true" />
         <div className="pot">
@@ -56,7 +56,7 @@ export function How() {
             <li><b>{brief(pool?.total)}</b><span>IMD</span><p>New games, levels and remixes (0.5 IMD), and changeme wishes (0.1 IMD)</p></li>
             <li><b>{brief(pool?.eth)}</b><span>ETH</span><p>Ornaments on the Christmas tree (0.001 ETH), and all network fees</p></li>
             <li><b>{brief(pool?.imdusd)}</b><span>imdUSD</span><p>The FREE button. The coins go round and come back into the pot</p></li>
-            <li><b>{brief(pool?.token)}</b><span>DOITFORIMD</span><p>Prizes in play to earn games, and the FREE button in the other direction</p></li>
+            <li><b>{brief(pool?.token)}</b><span>$DOITFORIMD</span><p>Prizes in play to earn games, and the FREE button in the other direction</p></li>
           </ul>
         </div>
       </section>

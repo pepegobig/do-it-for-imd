@@ -32,18 +32,18 @@ export function EarnBox({ value: e, set, example }: { value: EarnForm; set: (e: 
   return (
     <fieldset className="earn" data-on={e.on || undefined}>
       <legend className="sr">Play to earn</legend>
-      <label className="earn-on"><input type="checkbox" checked={e.on} onChange={() => set({ ...e, on: !e.on })} /><b>Make your game PLAY TO EARN</b><span>Players earn DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
+      <label className="earn-on"><input type="checkbox" checked={e.on} onChange={() => set({ ...e, on: !e.on })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
       {e.on && <>
         <div className="earn-styles">
           {STYLES.map((s) => (
             <div key={s.key} data-on={e[s.key] || undefined}>
               <label className="earn-on"><input type="checkbox" checked={e[s.key]} onChange={() => set({ ...e, [s.key]: !e[s.key] })} /><b>{s.name}</b><span>{s.what}</span></label>
-              <label className="earn-pays">{s.each}<input type="number" inputMode="numeric" min={1} max={LIMIT[s.key].most} value={e[s.pays]} disabled={!e[s.key]} onChange={(x) => set({ ...e, [s.pays]: x.target.value })} />DOITFORIMD</label>
+              <label className="earn-pays">{s.each}<input type="number" inputMode="numeric" min={1} max={LIMIT[s.key].most} value={e[s.pays]} disabled={!e[s.key]} onChange={(x) => set({ ...e, [s.pays]: x.target.value })} />$DOITFORIMD</label>
             </div>
           ))}
         </div>
         <label>How do players earn in your game?<textarea value={e.how} onChange={(x) => set({ ...e, how: x.target.value })} maxLength={600} rows={3} placeholder={example} /></label>
-        <p className="hint">{lasts && `Your ${n(BUDGET)} DOITFORIMD pay for ${lasts}. `}One round pays up to {n(ROUND_MOST)}, so plan the game for that.</p>
+        <p className="hint">{lasts && `Your ${n(BUDGET)} $DOITFORIMD pay for ${lasts}. `}One round pays up to {n(ROUND_MOST)}, so plan the game for that.</p>
       </>}
     </fieldset>
   );
@@ -82,7 +82,7 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
     if (!r || !(r.coins || r.tasks)) return; // nothing yet, so this round goes on
     round.current = null;
     const mine = ++turn.current, say = (text: string, hash?: string) => { if (turn.current === mine) setEnd({ text, hash }); };
-    setGot({ coins: 0, tasks: 0 }); say(`Round over. Sending your DOITFORIMD to ${short(address)}. This takes up to a minute.`);
+    setGot({ coins: 0, tasks: 0 }); say(`Round over. Sending your $DOITFORIMD to ${short(address)}. This takes up to a minute.`);
     const id = await r.id;
     if (!id) return;
     for (let i = 0; i < 4; i++) {
@@ -91,9 +91,9 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
         if ("problem" in out) return say(out.problem);
         void client.invalidateQueries({ queryKey: ["state"] });
         const most = out.limit === "day" ? ` You reached the ${n(DAY_MOST)} of today in this game.` : out.limit === "game" ? " This game has now given away all it had." : "";
-        if (out.sent) return say(`${out.sent.sure ? "Sent" : "On its way:"} ${n(out.sent.paid ?? out.earned)} DOITFORIMD to ${short(address)}.${most}`, out.sent.hash);
+        if (out.sent) return say(`${out.sent.sure ? "Sent" : "On its way:"} ${n(out.sent.paid ?? out.earned)} $DOITFORIMD to ${short(address)}.${most}`, out.sent.hash);
         if (!out.earned && !out.due) return say(`This round paid nothing.${most}`);
-        return say(out.due < LEAST_SENT ? `You have ${n(out.due)} DOITFORIMD. They are sent from ${LEAST_SENT} on, so play another round.${most}` : `You earned ${n(out.earned)} DOITFORIMD. ${n(out.due)} wait for you and are sent by themselves a little later.${most}`);
+        return say(out.due < LEAST_SENT ? `You have ${n(out.due)} $DOITFORIMD. They are sent from ${LEAST_SENT} on, so play another round.${most}` : `You earned ${n(out.earned)} $DOITFORIMD. ${n(out.due)} wait for you and are sent by themselves a little later.${most}`);
       } catch { await wait(3000 * (i + 1)); } // the same round again gets the same answer
     }
     say("The connection broke before we heard the end. If the round arrived, your tokens come by themselves.");
@@ -147,10 +147,10 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
   return (
     <>
       <div className="earn-bar">
-        <p role="status">{mode === "on" && playing ? <><b>{n(worth)} DOITFORIMD</b> <span>{counted}{worth === ROUND_MOST ? ", the most for one round" : ""}</span></>
+        <p role="status">{mode === "on" && playing ? <><b>{n(worth)} $DOITFORIMD</b> <span>{counted}{worth === ROUND_MOST ? ", the most for one round" : ""}</span></>
           : end ? <>{end.text} {end.hash && <a href={`https://etherscan.io/tx/${end.hash}`} target="_blank" rel="noopener">See it on Etherscan</a>}</>
           : mode === "off" ? "You play just for fun." : `Play to earn: ${ruleText(rule)}.`}</p>
-        {mode === "on" && playing ? <button type="button" onClick={() => { void finish(); back(); }}>Send them now</button> : mode !== "ask" && <button type="button" onClick={() => setMode("ask")}>{mode === "on" ? `To ${short(address)}` : "Earn DOITFORIMD"}</button>}
+        {mode === "on" && playing ? <button type="button" onClick={() => { void finish(); back(); }}>Send them now</button> : mode !== "ask" && <button type="button" onClick={() => setMode("ask")}>{mode === "on" ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
       {mode === "ask" && (
         <div className="earn-ask">
