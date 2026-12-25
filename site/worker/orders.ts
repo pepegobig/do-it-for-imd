@@ -97,7 +97,7 @@ Add an MIT LICENSE file, a README.md that names the controls, and ${COVER} Befor
 }
 
 /** The working page of all five hook games, in the public copy of this repository, at a fixed commit (../../games/build.mjs). An order starts from it. */
-export const TEMPLATE: Source = { repoUrl: "https://github.com/pepegobig/do-it-for-imd.git", baseCommit: "0000000000000000000000000000000000000000" };
+export const TEMPLATE: Source = { repoUrl: "https://github.com/pepegobig/do-it-for-imd.git", baseCommit: "ff052656076dd4668ae9e2b2fd4e4f33f8e961e5" };
 /** A game that is only a v4 hook. The arcade runs its rules, so the swarm gives it a world and draws it. */
 export function playOrder(f: Fields): Order {
   if (!isPlay(f.play)) return fail("Choose a hook game, how long a round is, and what a win pays.");
