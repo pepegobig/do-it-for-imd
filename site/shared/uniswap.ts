@@ -43,7 +43,7 @@ export function pathCall(from: Hex, path: Hop[], amountIn: bigint, amountOutMini
 export const swappedIn = ({ status, logs }: Receipt, id: string, manager: string) =>
   status === "0x1" && logs.some((l) => l.address.toLowerCase() === manager && l.topics[0] === SWAP && l.topics[1]?.toLowerCase() === id);
 export const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-export interface Receipt { status: string; blockNumber: string; logs: { address: string; topics: string[]; data: string }[] }
+export interface Receipt { status: string; blockNumber: string; gasUsed?: string; effectiveGasPrice?: string; logs: { address: string; topics: string[]; data: string }[] }
 /** How much of `token` a transaction brought to `who`. It is in the receipt, so nothing after a confirmed swap can make it look like a failure. */
 export const arrived = ({ logs }: Receipt, token: string, who: string) =>
   logs.filter((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === TRANSFER && BigInt(l.topics[2] ?? 0) === BigInt(who)).reduce((sum, l) => sum + BigInt(l.data), 0n);

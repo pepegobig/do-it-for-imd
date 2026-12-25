@@ -20,11 +20,14 @@ function Donate({ state }: { state: State | undefined }) {
   return (
     <section className="donate" aria-labelledby="donate">
       <p className="line"><b id="donate">No time to play?</b><span>Donate so others can play.</span></p>
-      <ul>
-        {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token]] as const).map(([token, have]) => <li key={token}><b>{brief(have)}</b> {token === "imdUSD" ? <a href={BUY_IMDUSD} target="_blank" rel="noopener" title="Buy imdUSD">imdUSD</a> : token}</li>)}
-      </ul>
       <Address />
-      <small>All on Ethereum. IMD also works on Robinhood Chain. <Link to="/how">See what it pays for</Link></small>
+      <div className="inpot" title="What the donations hold right now. It is not a suggestion: any amount helps.">
+        <span><i aria-hidden="true" />In the pot now</span>
+        <ul>
+          {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token]] as const).map(([token, have]) => <li key={token}><b>{brief(have)}</b> {token === "imdUSD" ? <a href={BUY_IMDUSD} target="_blank" rel="noopener" title="Buy imdUSD">imdUSD</a> : token}</li>)}
+        </ul>
+      </div>
+      <small>Any amount helps. All on Ethereum. IMD also works on Robinhood Chain. <Link to="/how">See what it pays for</Link></small>
     </section>
   );
 }

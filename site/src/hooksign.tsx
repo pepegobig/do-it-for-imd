@@ -46,10 +46,11 @@ export function HookSign() {
     if (busy) return;
     setBusy(true); setNote("swapping with donated money. ethereum needs up to a minute."); setLink("");
     try {
-      const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back, id: pressId(back ? "sell" : "buy") }) });
+      const id = pressId(back ? "sell" : "buy");
+      const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back, id }) });
       const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; sure?: boolean; paid?: string; got?: string | null; back?: boolean };
       const [gave, took] = out.back ? ["DOITFORIMD", "imdUSD"] : ["imdUSD", "DOITFORIMD"]; // the pot swaps the way that it can pay for
-      pressEnded(r.status, out.sure);
+      pressEnded(id, r.status, out.sure);
       if (r.status === 402) needMore(out.coin ?? from);
       if (!r.ok || !out.hash) return setNote(`${(out.problem ?? "that did not work. please try again.").replace(/^\w/, (c) => c.toLowerCase())}`);
       setLink(`https://etherscan.io/tx/${out.hash}`);

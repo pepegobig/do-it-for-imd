@@ -50,8 +50,9 @@ export const heldOf = (p: Pool, token: string | null, sent = 0n): Held => ({
 });
 /** The coin that is missing for a free action, or null when the players' wallet can pay now. soon: the refill brings it. */
 export function missing(what: Free, held: Held, per: string | null): { coin: Coin; soon: boolean } | null {
+  if (what === "sell" && !per) return { coin: "DOITFORIMD", soon: true }; // without a price nobody knows how many a sell needs
   const needs: [Coin, bigint, bigint?][] = what === "order" ? [["IMD", PRICE]] : what === "change" ? [["IMD", ONE / 10n], ["ETH", FEE]] : what === "wish" ? [["ETH", MILLI + FEE, FEES_LEFT]]
-    : what === "buy" ? [["imdUSD", ONE], ["ETH", FEE]] : [["DOITFORIMD", BigInt(per ?? 0) * ONE], ["ETH", FEE]];
+    : what === "buy" ? [["imdUSD", ONE], ["ETH", FEE]] : [["DOITFORIMD", BigInt(per!) * ONE], ["ETH", FEE]];
   const gone = needs.map(([coin, need, left = 0n]) => ({ coin, soon: held[coin].pot + held[coin].gifts >= need + left, now: held[coin].pot >= need && held[coin].pot + held[coin].gifts >= need + left })).filter((n) => !n.now);
   const worst = gone.find((n) => !n.soon) ?? gone[0];
   return !worst ? null : worst.soon && held.stuck ? { coin: "ETH", soon: false } : { coin: worst.coin, soon: worst.soon };
@@ -62,17 +63,21 @@ export type Spend = "order" | "wish" | "change" | "swap";
 export const spendOf = (what: Free): Spend => (what === "buy" || what === "sell" ? "swap" : what);
 /** What one visitor may take in a day (UTC). People behind one address count as one visitor. */
 export const A_DAY: Record<Spend, number> = { order: 8, wish: 8, change: 15, swap: 50 };
-/** About what one free action takes out of the donations. A swap gives its money back, except for the fee. */
-const COST: Record<Spend, Partial<Record<Coin, bigint>>> = { order: { IMD: PRICE }, wish: { ETH: (11n * MILLI) / 10n }, change: { IMD: ONE / 10n, ETH: MILLI / 10n }, swap: { ETH: MILLI / 10n } };
-const LEAST_AN_HOUR: Partial<Record<Coin, bigint>> = { IMD: 2n * PRICE, ETH: (22n * MILLI) / 10n };
-/** True when one more would take over a quarter of a coin within an hour, for all visitors together. `hour` is what the last hour
- *  took. So a script with many addresses cannot empty the donations at once, and with more donations more people can play. */
-export function tooFast(what: Spend, held: Held, hour: Partial<Record<Spend, number>>): boolean {
-  return (Object.entries(COST[what]) as [Coin, bigint][]).some(([coin, cost]) => {
-    const used = (Object.entries(hour) as [Spend, number][]).reduce((sum, [k, n]) => sum + (COST[k][coin] ?? 0n) * BigInt(n), 0n);
-    const quarter = (held[coin].pot + held[coin].gifts + used) / 4n, least = LEAST_AN_HOUR[coin] ?? 0n;
-    return used + cost > (quarter > least ? quarter : least);
-  });
+/** The IMD that one free action takes, and the most ETH that it may take with its network fee, in gwei (`most` in purse.ts). The real fee
+ *  replaces that number when the transaction has gone through. A swap gives its coins back. */
+const TAKES_IMD: Record<Spend, bigint> = { order: PRICE, wish: 0n, change: ONE / 10n, swap: 0n };
+export const MOST_GWEI: Record<Spend, number> = { order: 0, wish: 1_300_000, change: 2_000_000, swap: 300_000 };
+const LEAST_AN_HOUR = { IMD: 2n * PRICE, ETH: (26n * MILLI) / 10n };
+export interface Hour { counts: Partial<Record<Spend, number>>; gwei: number } // what the last hour took
+/** True when one more could take over a quarter of a coin within an hour, for all visitors together. So a script with many addresses
+ *  cannot empty the donations at once, and with more donations more people can play. */
+export function tooFast(what: Spend, held: Held, hour: Hour): boolean {
+  const imd = (Object.entries(hour.counts) as [Spend, number][]).reduce((sum, [k, n]) => sum + TAKES_IMD[k] * BigInt(n), 0n), eth = BigInt(Math.ceil(hour.gwei)) * 1_000_000_000n;
+  const over = (coin: "IMD" | "ETH", used: bigint, cost: bigint) => {
+    const quarter = (held[coin].pot + held[coin].gifts + used) / 4n;
+    return cost > 0n && used + cost > (quarter > LEAST_AN_HOUR[coin] ? quarter : LEAST_AN_HOUR[coin]);
+  };
+  return over("IMD", imd, TAKES_IMD[what]) || over("ETH", eth, BigInt(MOST_GWEI[what]) * 1_000_000_000n);
 }
 /** The first of these that the players' wallet can pay now, or why none of them can. */
 export function firstPaid(options: Free[], held: Held, per: string | null): { what: Free } | { coin: Coin; soon: boolean } {

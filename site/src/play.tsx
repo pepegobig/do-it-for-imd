@@ -71,9 +71,10 @@ function FreeText({ kind, add, close, restart }: { kind: FreeKind; add: Add; clo
     if (busy) return;
     setBusy(true); setError("");
     try {
-      const r = await fetch("/api/add/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, text, id: pressId(`${kind} ${text}`) }) });
+      const id = pressId(`${kind} ${text}`);
+      const r = await fetch("/api/add/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, text, id }) });
       const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; paid?: string; sure?: boolean };
-      pressEnded(r.status, out.sure);
+      pressEnded(id, r.status, out.sure);
       if (r.status === 402) needMore(out.coin ?? "ETH");
       if (!r.ok || !out.hash) return setError(out.problem ?? "That did not work. Please try again.");
       setDone({ hash: out.hash, paid: out.paid ?? "it", sure: !!out.sure }); void client.invalidateQueries({ queryKey: ["state"] });

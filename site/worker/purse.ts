@@ -8,12 +8,14 @@ import { abi as erc20, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, t
 import { DONATE, type FreeKind } from "../shared/catalog.ts";
 import { BAD } from "./board.ts";
 import { LINK, OrderError } from "./orders.ts";
-import { ETHEREUM, rpc } from "./rpc.ts";
+import { each, ETHEREUM, rpc } from "./rpc.ts";
 
 const ONE = 10n ** 18n, GWEI = 10n ** 9n;
-const MOST_FEE = 300_000_000_000_000n; // 0.0003 ETH: above this network fee a free swap waits for a quieter hour
+const MOST_FEE = 300_000_000_000_000n; // 0.0003 ETH: above this network fee a free swap waits for a quieter hour. The hourly brake (MOST_GWEI in pool.ts) counts with it
 const CLAIM_FROM = ONE; // collecting costs a network fee, so at least this much must wait, in imdUSD
-export type Sent = (hash: string, nonce: number) => void;
+/** A transaction that was sent. `raw` is the signed text, so that it can be sent again and never a second one instead. */
+export interface Pending { hash: string; nonce: number; raw: string | null }
+export type Sent = (tx: Pending) => void;
 const BUSY = "ethereum does not answer right now. please try again in a minute.";
 /** Asks all servers, and once more after a moment: they often limit Cloudflare's addresses for a second or two. */
 const ask = async <T>(method: string, params: unknown[]): Promise<T> => {
@@ -25,6 +27,15 @@ const ask = async <T>(method: string, params: unknown[]): Promise<T> => {
 };
 const call = (to: string, data: Hex) => ask<Hex>("eth_call", [{ to, data }, "latest"]);
 
+const broadcast = (raw: string) => Promise.all(ETHEREUM.map((server) => rpc<Hex>([server], "eth_sendRawTransaction", [raw]).then(() => "", (e) => String(e))));
+/** Adds up what one free action really costs in network fees, with its approvals and also when Ethereum refuses it. `sure` turns false when a
+ *  receipt does not say it. */
+export interface Meter { wei: bigint; sure: boolean }
+const HEX = /^0x[0-9a-f]{1,32}$/i;
+function read(meter: Meter | undefined, r: Receipt | null) {
+  if (!meter) return;
+  if (r && HEX.test(r.gasUsed ?? "") && HEX.test(r.effectiveGasPrice ?? "")) meter.wei += BigInt(r.gasUsed!) * BigInt(r.effectiveGasPrice!); else meter.sure = false;
+}
 /** Signs and sends one transaction. Callers wait in line, so that two never take the same number. `sent` hears the hash
  *  before the transaction leaves. When this throws, no server took it. */
 async function send(key: string, to: string, data: Hex, { value = 0n, most = MOST_FEE, sent = () => {} }: { value?: bigint; most?: bigint; sent?: Sent } = {}): Promise<Hex> {
@@ -38,17 +49,24 @@ async function send(key: string, to: string, data: Hex, { value = 0n, most = MOS
   if (cap < base + tip) throw new OrderError("ethereum is expensive right now, so the donations wait. try again later.");
   const raw = await account.signTransaction({ type: "eip1559", chainId: 1, nonce: Number(count), to: to as Hex, data, value, gas: limit, maxFeePerGas: base * 2n + tip < cap ? base * 2n + tip : cap, maxPriorityFeePerGas: tip });
   const hash = keccak256(raw);
-  sent(hash, Number(count));
-  const said = await Promise.all(ETHEREUM.map((server) => rpc<Hex>([server], "eth_sendRawTransaction", [raw]).then(() => "", (e) => String(e))));
+  sent({ hash, nonce: Number(count), raw });
+  const said = await broadcast(raw);
   // A server that did not answer in time may still have taken it, so only clear refusals count.
   if (said.every((s) => s && !/already known|known transaction|timeout|timed out|aborted/i.test(s))) throw new Error(said.join(" | ").slice(0, 700));
   return hash;
 }
-/** How a transaction that was sent earlier ended. When no server holds it any more, the next transaction takes its number, so at most
- *  one of the two can ever happen, and it counts as failed. */
-export async function outcome(key: string, hash: string, nonce: number): Promise<"done" | "failed" | "open"> {
-  const next = Number(await ask<Hex>("eth_getTransactionCount", [privateKeyToAccount(key as Hex).address, "pending"])), r = await receiptOf(hash as Hex, 6);
-  return r ? (r.status === "0x1" ? "done" : "failed") : next <= nonce ? "failed" : "open";
+/** How a transaction that was sent earlier ended. It fails only when Ethereum refused it, or when two servers say that another one took
+ *  its number. Until then it stays open and is sent again as it is, so a second one can never happen beside it. */
+export async function outcome(key: string, { hash, nonce, raw }: Pending): Promise<"done" | "failed" | "open"> {
+  // The count comes first: a server that has seen the number used, and still has no receipt, knows that this one is dead.
+  const counts = await each<Hex>(ETHEREUM, "eth_getTransactionCount", [privateKeyToAccount(key as Hex).address, "latest"]), receipts = await each<Receipt>(ETHEREUM, "eth_getTransactionReceipt", [hash]);
+  const receipt = receipts.find((r) => r);
+  if (receipt) return receipt.status === "0x1" ? "done" : "failed";
+  if (receipts.filter((r, i) => r === null && Number(counts[i] ?? 0) > nonce).length >= Math.min(2, ETHEREUM.length)) return "failed";
+  if (raw) await broadcast(raw);
+  // Without the signed text (from before 2026-12-25) it cannot be sent again. When two servers do not know it any more, it is gone.
+  else if ((await each<unknown>(ETHEREUM, "eth_getTransactionByHash", [hash])).filter((t) => t === null).length >= Math.min(2, ETHEREUM.length)) return "failed";
+  return "open";
 }
 async function receiptOf(hash: Hex, seconds: number): Promise<Receipt | null> {
   for (let i = 0; i < seconds / 3; i++) {
@@ -61,21 +79,23 @@ async function receiptOf(hash: Hex, seconds: number): Promise<Receipt | null> {
 
 const permit2 = parseAbi(["function allowance(address, address, address) view returns (uint160 amount, uint48 expiration, uint48 nonce)", "function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
 /** Lets a contract take up to `full` from the players' wallet when less than `need` is left of what it may take. */
-async function grant(key: string, token: string, spender: string, need: bigint, full: bigint) {
+async function grant(key: string, token: string, spender: string, need: bigint, full: bigint, meter?: Meter) {
   const args = [privateKeyToAccount(key as Hex).address, spender as Hex] as const;
   if (BigInt(await call(token, encodeFunctionData({ abi: erc20, functionName: "allowance", args }))) >= need) return;
-  await settled(await send(key, token, encodeFunctionData({ abi: erc20, functionName: "approve", args: [spender as Hex, full] })));
+  await settled(await send(key, token, encodeFunctionData({ abi: erc20, functionName: "approve", args: [spender as Hex, full] })), meter);
 }
 /** The same for Uniswap's router, which takes tokens through Permit2, for a year. */
-async function grantRouter(key: string, token: Hex, need: bigint, full: bigint) {
-  await grant(key, token, PERMIT2, need, full);
+async function grantRouter(key: string, token: Hex, need: bigint, full: bigint, meter?: Meter) {
+  await grant(key, token, PERMIT2, need, full, meter);
   const me = privateKeyToAccount(key as Hex).address, now = Math.floor(Date.now() / 1000);
   const out = await call(PERMIT2, encodeFunctionData({ abi: permit2, functionName: "allowance", args: [me, token, ROUTER] }));
   if (BigInt(out.slice(0, 66)) >= need && BigInt("0x" + out.slice(66, 130)) > now + 3600) return;
-  await settled(await send(key, PERMIT2, encodeFunctionData({ abi: permit2, functionName: "approve", args: [token, ROUTER, full, now + 365 * 86_400] })));
+  await settled(await send(key, PERMIT2, encodeFunctionData({ abi: permit2, functionName: "approve", args: [token, ROUTER, full, now + 365 * 86_400] })), meter);
 }
-async function settled(hash: Hex) {
-  if ((await receiptOf(hash, 90))?.status !== "0x1") throw new OrderError(BUSY, `approval ${hash}`, 503);
+async function settled(hash: Hex, meter?: Meter) {
+  const receipt = await receiptOf(hash, 90);
+  read(meter, receipt);
+  if (receipt?.status !== "0x1") throw new OrderError(BUSY, `approval ${hash}`, 503);
   await new Promise((ok) => setTimeout(ok, 3000)); // the other servers learn of the new block a moment later
 }
 /** IMD's payments may take up to 30 IMD, renewed when `allowed` runs low. */
@@ -92,18 +112,19 @@ export async function swapDay(hash: string): Promise<number | null> {
 export interface Pot { imdusd: string; token: string; eth: string } // units of 10^-18 as text
 export interface FreeSwap { hash: string; sure: boolean; paid: string; got: string | null; back: boolean } // not sure: Ethereum still works on it
 /** One swap of 1 imdUSD, or of as many DOITFORIMD as 1 imdUSD buys, from the pot into the pot. */
-export async function freeSwap(key: string, back: boolean, sent?: Sent): Promise<FreeSwap> {
+export async function freeSwap(key: string, back: boolean, sent?: Sent, meter?: Meter): Promise<FreeSwap> {
   const pool = poolOf(TOKEN), me = privateKeyToAccount(key as Hex).address, [input, output] = back ? [TOKEN, IMDUSD] : [IMDUSD, TOKEN];
   const usdFirst = pool.currency0.toLowerCase() === IMDUSD.toLowerCase(), zeroForOne = back !== usdFirst;
   let hash: Hex, amount: bigint;
   try {
     amount = back ? quoteAnswer(await call(QUOTER, quoteCall(pool, usdFirst, ONE))) : ONE;
     if (BigInt(await call(input, balanceCall(me))) < amount) throw new OrderError(BUSY, "the pot holds too little", 503);
-    await grantRouter(key, input as Hex, amount, back ? 20_000_000n * ONE : 200n * ONE);
+    await grantRouter(key, input as Hex, amount, back ? 20_000_000n * ONE : 200n * ONE, meter);
     const least = (quoteAnswer(await call(QUOTER, quoteCall(pool, zeroForOne, amount))) * 97n) / 100n;
     hash = await send(key, ROUTER, routerCall(pool, zeroForOne, amount, least, BigInt(Math.floor(Date.now() / 1000) + 600)), { sent });
   } catch (e) { throw e instanceof OrderError ? e : new OrderError(BUSY, String(e).slice(0, 500), 503); }
   const receipt = await receiptOf(hash, 60);
+  read(meter, receipt);
   if (receipt && receipt.status !== "0x1") throw new OrderError("the price moved, so ethereum refused the swap. nothing was swapped. please try again.", hash);
   return { hash, sure: !!receipt, paid: amount.toString(), got: receipt ? arrived(receipt, output, me).toString() : null, back };
 }
@@ -124,13 +145,13 @@ export function addText(kind: FreeKind, v: unknown): string | null {
 }
 export interface FreeAdd { hash: string; sure: boolean; paid: string }
 /** Puts one wish into a project and pays for it. The players' wallet is its owner, so anything that it wins goes to the pot. */
-export async function freeAdd(key: string, kind: FreeKind, text: string, sent?: Sent): Promise<FreeAdd> {
+export async function freeAdd(key: string, kind: FreeKind, text: string, sent?: Sent, meter?: Meter): Promise<FreeAdd> {
   let hash: Hex, paid: string;
   const refused = (e: unknown) => /revert/i.test(String(e));
   try {
     if (kind === "change") {
       paid = "0.1 IMD";
-      await grant(key, IMD, CHANGEME, TENTH, 3n * ONE);
+      await grant(key, IMD, CHANGEME, TENTH, 3n * ONE, meter);
       hash = await send(key, CHANGEME, encodeFunctionData({ abi: projects, functionName: "contribute", args: [text, TENTH, HALF] }), { most: 2_000_000_000_000_000n, sent });
     } else {
       paid = "0.001 ETH";
@@ -142,6 +163,7 @@ export async function freeAdd(key: string, kind: FreeKind, text: string, sent?: 
     throw refused(e) ? new OrderError("the contract did not take this. please try other words.", String(e).slice(0, 500), 409) : new OrderError(BUSY, String(e).slice(0, 500), 503);
   }
   const receipt = await receiptOf(hash, 60);
+  read(meter, receipt);
   if (receipt && receipt.status !== "0x1") throw new OrderError("ethereum refused this at the last moment. please try again.", hash);
   return { hash, sure: !!receipt, paid };
 }

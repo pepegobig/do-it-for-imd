@@ -43,7 +43,7 @@ export function How() {
         </div>
         <i aria-hidden="true" />
         <div className="pot">
-          <h2 id="pot">What the pot pays for</h2>
+          <h2 id="pot">What is in the pot now, and what it pays for</h2>
           <ul>
             <li><b>{brief(pool?.total)}</b><span>IMD</span><p>New games, levels and remixes (0.5 IMD), and changeme wishes (0.1 IMD)</p></li>
             <li><b>{brief(pool?.eth)}</b><span>ETH</span><p>Ornaments on the Christmas tree (0.001 ETH), and all network fees</p></li>

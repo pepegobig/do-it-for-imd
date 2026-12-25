@@ -191,6 +191,8 @@ test("free things go on until the donations are used up, and the refill fills on
   assert.equal(press({ potUsd: 0.95, imdusd: 5, potToken: 900_000, potEth: 0.01, eth: 0.01 }), "sell"); // 2026-12-25: this press was refused before
   assert.equal(press({ potUsd: 0.5, imdusd: 5, potToken: 10, potEth: 0.01, eth: 0.01 }), "imdUSD soon");
   assert.equal(press({ potUsd: 0.5, potToken: 10, potEth: 0.01, eth: 0.01 }), "imdUSD");
+  const blind = firstPaid(["sell", "buy"], pool({ potUsd: 3, potEth: 0.01 }), null); // no price: a sell cannot be judged, a buy can
+  assert.equal("what" in blind && blind.what, "buy");
 });
 import { existsSync } from "node:fs";
 import { PAY_HOST } from "../shared/catalog.ts";
@@ -207,15 +209,16 @@ test("every game has a name of its own, a picture and a safe address, and only w
 });
 test("within an hour, all visitors together take at most a quarter of a coin", () => {
   const w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), held = (imd: number, eth: number) => heldOf({ ready: w(imd), allowed: "0", donated: "0", imdusd: "0", eth: "0", pot: { imdusd: "0", token: "0", eth: w(eth) } }, null);
-  /** How many of one kind go through in an hour, when each one really takes its cost. */
-  const run = (what: Spend, imd: number, eth: number, cost: [number, number]) => { let n = 0; while (n < 5000 && !tooFast(what, held(imd - n * cost[0], eth - n * cost[1]), { [what]: n })) n++; return n; };
-  assert.equal(run("order", 20, 1, [0.5, 0]), 10);
-  assert.equal(run("order", 500, 1, [0.5, 0]), 250); // more donations, more players
-  assert.equal(run("order", 3, 1, [0.5, 0]), 2); // never less than two
-  assert.equal(run("wish", 0, 0.028, [0, 0.0011]), 6);
-  assert.equal(run("swap", 0, 0.028, [0, 0.0001]), 70);
-  assert.equal(tooFast("change", held(15, 1), { order: 10 }), true); // orders and changes take the same coin
-  assert.equal(tooFast("swap", held(15, 1), { order: 10 }), false);
+  /** How many of one kind go through in an hour, when each one really takes `imd` and `eth`. The network fee is part of `eth`. */
+  const run = (what: Spend, have: [number, number], imd: number, eth: number) => { let n = 0; while (n < 5000 && !tooFast(what, held(have[0] - n * imd, have[1] - n * eth), { counts: { [what]: n }, gwei: n * eth * 1e9 })) n++; return n; };
+  assert.equal(run("order", [20, 1], 0.5, 0), 10);
+  assert.equal(run("order", [500, 1], 0.5, 0), 250); // more donations, more players
+  assert.equal(run("order", [3, 1], 0.5, 0), 2); // never less than two
+  assert.equal(run("wish", [0, 0.028], 0, 0.0011), 6);
+  assert.equal(run("swap", [0, 0.028], 0, 0.00006), 112);
+  assert.equal(run("swap", [0, 0.008], 0, 0.0002), 12); // dear hours count with their real fee: 0.0024 of the 0.0026 ETH that are always free
+  assert.equal(tooFast("change", held(15, 1), { counts: { order: 10 }, gwei: 0 }), true); // orders and changes take the same coin
+  assert.equal(tooFast("swap", held(15, 1), { counts: { order: 10 }, gwei: 0 }), false);
 });
 import { swappedIn } from "../shared/uniswap.ts";
 import { POOL_ID, POOL_MANAGER } from "../shared/token.ts";
@@ -235,4 +238,38 @@ test("the ledger of the 1% adds what the factory sends and takes off what buys I
   const log = (from: string, to: string, n: number) => ({ topics: [T, pad(from), pad(to)], data: "0x" + n.toString(16) });
   assert.equal(change([log(LAUNCH_FACTORY, DONATE, 50), log(DONATE, POOL_MANAGER, 30)]), 20n);
   assert.equal(change([log(someone, DONATE, 1000), log(DONATE, someone, 5), log(LAUNCH_FACTORY, someone, 7)]), 0n); // a donation is not a fee
+});
+import { outcome } from "./purse.ts";
+import { ETHEREUM } from "./rpc.ts";
+test("a sent transaction stays open, and is only sent again as it is, until its end is certain", async () => {
+  const real = globalThis.fetch, tx = { hash: "0x" + "a".repeat(64), nonce: 7, raw: "0x02ab" }, key = "0x" + "1".repeat(64);
+  /** Each server's answer: [its count of our transactions, its receipt]. "down" does not answer. */
+  const ask = async (servers: (["0x7" | "0x8", null | { status: string }] | "down")[]) => {
+    const again: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: string[] }, says = servers[ETHEREUM.indexOf(String(url))]!;
+      if (says === "down") throw new TypeError("down");
+      if (method === "eth_sendRawTransaction") again.push(params[0]!);
+      return Response.json({ result: method === "eth_getTransactionCount" ? says[0] : method === "eth_getTransactionReceipt" ? says[1] : tx.hash });
+    };
+    try { return [await outcome(key, tx), new Set(again).size === 1 && again[0] === tx.raw]; } finally { globalThis.fetch = real; }
+  };
+  assert.deepEqual(await ask([["0x7", null], ["0x7", null], ["0x7", null], ["0x7", null]]), ["open", true]); // forgotten by all: the same one goes out again
+  assert.deepEqual(await ask([["0x8", null], ["0x7", null], "down", "down"]), ["open", true]); // one server alone cannot declare it dead
+  assert.deepEqual(await ask([["0x8", null], ["0x8", null], ["0x7", null], "down"]), ["failed", false]); // another one took its number
+  assert.deepEqual(await ask([["0x7", null], ["0x8", { status: "0x1" }], "down", "down"]), ["done", false]);
+  assert.deepEqual(await ask([["0x8", { status: "0x0" }], "down", "down", "down"]), ["failed", false]);
+});
+import { agreed, newest } from "../wallet/fees.mts";
+test("fees of the last blocks count as fees on the word of one server, so they never leave as a donation", async () => {
+  const real = globalThis.fetch, pad = (a: string) => "0x" + a.slice(2).toLowerCase().padStart(64, "0"); let asked: { fromBlock?: string; toBlock?: string } = {};
+  const fee = { topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", pad(LAUNCH_FACTORY), pad(DONATE)], data: "0x5" };
+  globalThis.fetch = async (url, init) => { asked = JSON.parse(String(init?.body)).params[0]; return Response.json({ result: String(url).includes("slow") ? [] : [fee] }); };
+  try { assert.equal(await newest(99, (read) => Promise.all([read(["https://slow.example"]), read(["https://fast.example"])])), 5n); } finally { globalThis.fetch = real; }
+  assert.deepEqual([asked.fromBlock, asked.toBlock], ["0x64", "latest"]);
+  globalThis.fetch = async (url) => Response.json({ result: String(url).includes("bad") ? [{ topics: 5 }] : [fee] });
+  const some = async <T,>(read: (server: string[]) => Promise<T>) => (await Promise.allSettled(["https://bad.example", "https://a.example", "https://b.example"].map((u) => read([u])))).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  try { assert.equal(await newest(99, some), 5n); } finally { globalThis.fetch = real; } // an answer that cannot be read stops nothing
+  assert.equal(agreed([5n, 0n, 5n], 2), 5n);
+  assert.equal(agreed([5n, 0n], 2), null); // one that misses a fee cannot erase it
 });

@@ -5,9 +5,9 @@ import type { Board, Built, Derby, Made, Season, State } from "../shared/types.t
 import { addTime, goodName, isPlayer, readBoard, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
-import { A_DAY, firstPaid, type Free, heldOf, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
+import { A_DAY, firstPaid, type Free, heldOf, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
-import { addText, claimFees, freeAdd, freeSwap, grantOrders, ORDERS_LOW, outcome, type Sent, swapDay } from "./purse.ts";
+import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, type Sent, swapDay } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { PRICE } from "../shared/x402.ts";
@@ -50,13 +50,15 @@ export class Arcade extends DurableObject<Env> {
       "tabs (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, game TEXT, since INTEGER NOT NULL, counted INTEGER NOT NULL)",
       "recent (id TEXT PRIMARY KEY, at INTEGER NOT NULL)", "quotes (visitor TEXT NOT NULL, at INTEGER NOT NULL)",
       "orders (id TEXT PRIMARY KEY, token TEXT NOT NULL, at INTEGER NOT NULL, slot INTEGER, job TEXT, done INTEGER NOT NULL DEFAULT 0)", // paid here, or perhaps paid. slot: not null for a free order
-      "spent (id TEXT PRIMARY KEY, at INTEGER NOT NULL, visitor TEXT NOT NULL, what TEXT NOT NULL)", // what the donations paid for, by ticket or press, for a day
+      "spent (id TEXT PRIMARY KEY, at INTEGER NOT NULL, visitor TEXT NOT NULL, what TEXT NOT NULL, gwei REAL NOT NULL DEFAULT 0)", // what the donations paid for in a day: "order <ticket>" or "press <id>"
       "offers (id TEXT PRIMARY KEY, token TEXT NOT NULL, at INTEGER NOT NULL)", // quotes made here that a visitor may still pay
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order. job: empty until it is sent
-      "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT)", // a browser's name for each press of a free button, and how it ended
+      "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT, raw TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
       "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps with the two buttons of the pink sign that went through
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
+    for (const [table, column, type] of [["asked", "raw", "TEXT"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"]]) // tables from before 2026-12-25
+      if (!ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column).toArray().length) ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
 
   private madeGames(): Made[] {
@@ -133,32 +135,37 @@ export class Arcade extends DurableObject<Env> {
       log("visitor_stopped", { what, visitor });
       return { problem: "You played a lot for free today, thank you! Come back tomorrow, or go on with your own wallet.", status: 429 };
     }
-    const hour = Object.fromEntries(sql.exec<{ what: Spend; n: number }>("SELECT what, COUNT(*) n FROM spent WHERE at > ? GROUP BY what", now - HOUR).toArray().map((r) => [r.what, r.n]));
+    const took = sql.exec<{ what: Spend; n: number; gwei: number }>("SELECT what, COUNT(*) n, SUM(gwei) gwei FROM spent WHERE at > ? GROUP BY what", now - HOUR).toArray();
+    const hour = { counts: Object.fromEntries(took.map((r) => [r.what, r.n])), gwei: took.reduce((sum, r) => sum + r.gwei, 0) };
     if (tooFast(what, held, hour)) {
-      log("brake", { what, ...hour });
+      log("brake", { what, ...hour.counts, gwei: hour.gwei });
       return { problem: "Very many people play for free right now. Please try again in a few minutes.", status: 429 };
     }
-    sql.exec("INSERT OR REPLACE INTO spent VALUES (?, ?, ?, ?)", id, now, visitor, what);
+    sql.exec("INSERT OR REPLACE INTO spent (id, at, visitor, what, gwei) VALUES (?, ?, ?, ?, ?)", id, now, visitor, what, MOST_GWEI[what]);
     return null;
   }
   private unspend(id: string) { this.ctx.storage.sql.exec("DELETE FROM spent WHERE id = ?", id); }
-  private paying = new Set<string>();
+  private paying = new Set<string>(); // visitors
+  private running = new Set<string>(); // presses
   /** Something on Ethereum that the donations pay for. One visitor has one at a time, so that a double click never pays twice. The same
    *  id again is a browser that lost our answer: it gets the first one. */
-  private async pay<T extends { hash: string; sure: boolean }>(visitor: string, id: string, options: Free[], work: (key: string, what: Free, sent: Sent) => Promise<T>): Promise<T | { hash: string; sure: boolean } | Refusal> {
+  private async pay<T extends { hash: string; sure: boolean; paid: string }>(visitor: string, id: string, options: Free[], work: (key: string, what: Free, sent: Sent, meter: Meter) => Promise<T>): Promise<T | { hash: string; sure: boolean } | Refusal> {
+    const spent = `press ${id}`;
     const key = this.env.FREE_KEY, sql = this.ctx.storage.sql, what = options.join(" or ");
     if (!key) return { problem: "Free ones are closed right now.", status: 422 };
-    if (this.paying.has(visitor)) return { problem: "Your last one is still on its way. One moment please.", status: 429 };
+    if (this.paying.has(visitor) || this.running.has(id)) return { problem: "Your last one is still on its way. One moment please.", status: 429 };
     if (this.paying.size >= LINE) return { problem: "Many people press right now. Please try again in a minute.", status: 429 };
-    this.paying.add(visitor);
+    this.paying.add(visitor); this.running.add(id);
+    const meter: Meter = { wei: 0n, sure: true };
+    let left = false; // true when a signed transaction may be out there
     let noted = false; // until then, an error is about an earlier press, and its notes must stay
     try {
       sql.exec("DELETE FROM asked WHERE at < ? AND answer IS NOT NULL", Date.now() - 72 * HOUR);
-      for (const was of sql.exec<{ id: string; hash: string | null; nonce: number; answer: string | null }>("SELECT id, hash, nonce, answer FROM asked WHERE id = ? OR (visitor = ? AND answer IS NULL)", id, visitor).toArray()) {
+      for (const was of sql.exec<{ id: string; hash: string | null; nonce: number; answer: string | null; raw: string | null }>("SELECT id, hash, nonce, answer, raw FROM asked WHERE id = ? OR (visitor = ? AND answer IS NULL)", id, visitor).toArray()) {
         if (was.answer) return JSON.parse(was.answer);
-        const end = was.hash ? await outcome(key, was.hash, was.nonce) : "failed"; // without a hash nothing was sent
+        const end = was.hash ? await outcome(key, { hash: was.hash, nonce: was.nonce, raw: was.raw }) : "failed"; // without a hash nothing was sent
         if (end === "open") return { problem: "Your last one is still on its way. Ethereum is slow right now.", status: 429 };
-        if (end !== "done") { sql.exec("DELETE FROM asked WHERE id = ?", was.id); this.unspend(was.id); continue; }
+        if (end !== "done") { sql.exec("DELETE FROM asked WHERE id = ?", was.id); this.unspend(`press ${was.id}`); continue; }
         const answer = { hash: was.hash!, sure: true };
         this.ctx.waitUntil(this.countSwap(was.hash!));
         sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(answer), was.id);
@@ -167,31 +174,34 @@ export class Arcade extends DurableObject<Env> {
       sql.exec("INSERT INTO asked (id, visitor, at) VALUES (?, ?, ?)", id, visitor, Date.now());
       noted = true;
       return await this.inLine(async () => {
-        const chosen = await this.choose(options, id, visitor);
+        const chosen = await this.choose(options, spent, visitor);
         if ("problem" in chosen) { sql.exec("DELETE FROM asked WHERE id = ?", id); return chosen; }
-        const done = await work(key, chosen.what, (hash, nonce) => sql.exec("UPDATE asked SET hash = ?, nonce = ? WHERE id = ?", hash, nonce, id));
+        const done = await work(key, chosen.what, (tx) => { left = true; sql.exec("UPDATE asked SET hash = ?, nonce = ?, raw = ? WHERE id = ?", tx.hash, tx.nonce, tx.raw, id); }, meter);
         if (done.sure) sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(done), id);
+        if (done.sure && meter.sure) sql.exec("UPDATE spent SET gwei = ? WHERE id = ?", Number(meter.wei) / 1e9 + (chosen.what === "wish" ? 1_000_000 : 0), spent); // the real cost instead of the most
         if (done.sure && spendOf(chosen.what) === "swap") this.noteSwap(done.hash, dayOf(Date.now()));
         log("free_done", { what: chosen.what, ...done });
         this.ctx.waitUntil(this.refresh());
         return done;
       });
     } catch (e) {
-      if (noted) this.unspend(id);
-      if (noted) sql.exec("DELETE FROM asked WHERE id = ? AND answer IS NULL", id); // work() throws only when nothing was sent, or when Ethereum refused it
       const known = e instanceof OrderError;
+      // An OrderError means that nothing was sent, or that Ethereum refused it. Anything else after a transaction left keeps its notes, and
+      // the next press asks for its end first. Fees that were paid stay in the hourly brake, also for a refused transaction.
+      if (noted && (known || !left)) sql.exec("DELETE FROM asked WHERE id = ? AND answer IS NULL", id);
+      if (noted && (known || !left)) { if (meter.wei > 0n || !meter.sure) sql.exec("UPDATE spent SET gwei = ? WHERE id = ?", meter.sure ? Number(meter.wei) / 1e9 : 600_000, spent); else this.unspend(spent); }
       log("free_failed", { what, problem: known ? e.problem : "unknown", detail: String(known ? e.detail : e).slice(0, 500) });
       return { problem: known ? e.problem : "That did not work. Please try again.", status: known ? e.status : 503 };
-    } finally { this.paying.delete(visitor); }
+    } finally { this.paying.delete(visitor); this.running.delete(id); }
   }
   /** Swaps once for a visitor without a wallet. What it brings stays in the pot. When the pot is out of one coin, it swaps the other way,
    *  so the coins go round and the button works until both are used up. */
-  swapForFree(visitor: string, id: string, back: boolean) { return this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent) => freeSwap(key, what === "sell", sent)); }
+  swapForFree(visitor: string, id: string, back: boolean) { return this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter)); }
   /** Hangs one wish for a visitor without a wallet. */
-  addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, [kind], (key, _, sent) => freeAdd(key, kind, text, sent)); }
+  addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, [kind], (key, _, sent, meter) => freeAdd(key, kind, text, sent, meter)); }
   /** Why the donations cannot pay for an order right now, or null when they can. */
   async cannotPay(ticket: string, visitor: string): Promise<Refusal | null> {
-    const no = await this.choose(["order"], ticket, visitor);
+    const no = await this.choose(["order"], `order ${ticket}`, visitor);
     if ("problem" in no) return no;
     if (BigInt(this.snapshot()?.pool?.allowed ?? 0) >= this.unpaid() + ORDERS_LOW) return null;
     try { await this.inLine(() => grantOrders(this.env.FREE_KEY!)); return null; } catch (e) {
@@ -206,10 +216,10 @@ export class Arcade extends DurableObject<Env> {
     if (!key) return;
     try {
       await this.inLine(async () => {
-        const was = kv.get<{ hash: string; nonce: number }>("claim"), end = was && (await outcome(key, was.hash, was.nonce)); // a claim whose end was not known
+        const was = kv.get<Pending>("claim"), end = was && (await outcome(key, { ...was, raw: was.raw ?? null })); // a claim whose end was not known
         if (end === "open") return;
         if (end) { kv.delete("claim"); log(end === "done" ? "fees_claimed" : "fees_failed", { hash: was!.hash }); }
-        const got = await claimFees(key, this.snapshot()?.token?.per ?? null, (hash, nonce) => kv.put("claim", { hash, nonce })).catch((e) => { kv.delete("claim"); throw e; }); // nothing was sent
+        const got = await claimFees(key, this.snapshot()?.token?.per ?? null, (tx) => kv.put("claim", tx)).catch((e) => { kv.delete("claim"); throw e; }); // nothing was sent
         if (got && got.status !== "sent") kv.delete("claim");
         if (got) log(`fees_${got.status}`, got);
       });
@@ -256,7 +266,7 @@ export class Arcade extends DurableObject<Env> {
   remember(ticket: string, id: string, token: string): boolean {
     return this.ctx.storage.sql.exec("UPDATE tickets SET job = ?, token = ? WHERE id = ? AND job = '' RETURNING id", id, token, ticket).toArray().length > 0;
   }
-  drop(ticket: string) { if (this.ctx.storage.sql.exec("DELETE FROM tickets WHERE id = ? AND job = '' RETURNING id", ticket).toArray().length) this.unspend(ticket); }
+  drop(ticket: string) { if (this.ctx.storage.sql.exec("DELETE FROM tickets WHERE id = ? AND job = '' RETURNING id", ticket).toArray().length) this.unspend(`order ${ticket}`); }
   /** Notes the IMD job of an order that was sent from here. */
   admit(id: string, token: string, job: string) { this.ctx.storage.sql.exec("UPDATE orders SET job = ? WHERE id = ? AND token = ? AND job IS NULL", job, id, token); }
   /** Only orders that were sent from this site have a page here. Anybody can write our words into an order of their own. */
@@ -270,7 +280,7 @@ export class Arcade extends DurableObject<Env> {
   }
   untrack(id: string, token: string) {
     this.ctx.storage.sql.exec("DELETE FROM orders WHERE id = ? AND token = ? AND job IS NULL", id, token);
-    for (const t of this.ctx.storage.sql.exec<{ id: string }>("DELETE FROM tickets WHERE job = ? RETURNING id", id).toArray()) this.unspend(t.id);
+    for (const t of this.ctx.storage.sql.exec<{ id: string }>("DELETE FROM tickets WHERE job = ? RETURNING id", id).toArray()) this.unspend(`order ${t.id}`);
   }
 
   /** Follows every order that was sent to IMD: an order that was not paid is forgotten, and a finished game joins the arcade. */

@@ -7,21 +7,26 @@ import type { State } from "../shared/types.ts";
 const PING_MS = 45_000;
 /** 32 random hex digits: a name that nobody can guess. */
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-/** The name of a free press until its end is known, also after a reload. The same press again gets the first answer, so nothing is
- *  paid twice. Another press gets a name of its own. */
-const PRESS = "imd-press";
-export function pressId(what: string): string {
+/** The names of free presses until their end is known, also after a reload. The same press again gets the first answer, so nothing is
+ *  paid twice. Each press keeps its own name, so one that ends never forgets another one. */
+const PRESS = "imd-presses";
+const presses = (): Record<string, string> => {
   try {
-    const was = JSON.parse(localStorage.getItem(PRESS) ?? "null") as { what: string; id: string } | null;
-    if (was?.what === what && /^[0-9a-f]{32}$/.test(was.id)) return was.id;
-  } catch { /* a new name */ }
+    const old = JSON.parse(localStorage.getItem("imd-press") ?? "null") as { what: string; id: string } | null; // the one slot of before 2026-12-25
+    return { ...(old ? { [old.what]: old.id } : {}), ...(JSON.parse(localStorage.getItem(PRESS) ?? "{}") as Record<string, string>) };
+  } catch { return {}; }
+};
+const keep = (all: [string, string][]) => { try { localStorage.setItem(PRESS, JSON.stringify(Object.fromEntries(all.slice(-20)))); localStorage.removeItem("imd-press"); } catch { /* private window */ } };
+export function pressId(what: string): string {
+  const all = presses(), was = all[what];
+  if (typeof was === "string" && /^[0-9a-f]{32}$/.test(was)) return was;
   const id = newId();
-  try { localStorage.setItem(PRESS, JSON.stringify({ what, id })); } catch { /* private window */ }
+  keep([...Object.entries(all), [what, id]]);
   return id;
 }
-/** Forgets the press when the answer is final: it went through, or nothing was sent. */
-export function pressEnded(status: number, sure?: boolean) {
-  if ((status === 200 && sure) || (status >= 400 && status < 500 && status !== 429)) try { localStorage.removeItem(PRESS); } catch { /* private window */ }
+/** Forgets this press when its answer is final: it went through, or nothing was sent. */
+export function pressEnded(id: string, status: number, sure?: boolean) {
+  if ((status === 200 && sure) || (status >= 400 && status < 500 && status !== 429)) keep(Object.entries(presses()).filter(([, known]) => known !== id));
 }
 /** This browser's player on the leaderboard: a random id that stays in the browser. */
 function playerId(): string {
