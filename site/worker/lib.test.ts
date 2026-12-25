@@ -321,3 +321,23 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
   assert.deepEqual(missing("prize", held(50_000n, 0n), per), { coin: "DOITFORIMD", soon: false });
   assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
 });
+
+import { age, ROW, rowsOf } from "../shared/rows.ts";
+import { BUILT } from "../shared/dates.ts";
+test("the home page has new games, the most played ones and play to earn, and every game is on it", () => {
+  const made = { kind: "game" as const, source: null, site: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
+  const games = withMade([{ ...made, job: jobs[0]!, name: "Newest", added: "2027-01-05" }, { ...made, job: jobs[1]!, name: "Payday", added: "2027-01-04", earn: { coin: 10, task: 0 } }]);
+  const { fresh, top, earn, rest } = rowsOf(games, { "feed-squeek": 28, "wheel-run": 7, "pepes-armed": 15, "tiny-trap": 99 });
+  assert.deepEqual(fresh.slice(0, 3).map((g) => g.name), ["Newest", "Payday", "Tiny Tow Truck"]);
+  assert.equal(fresh.length, ROW);
+  assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
+  assert.deepEqual(earn.map((g) => g.name), ["Payday"]);
+  assert.deepEqual(new Set([...fresh, ...top, ...earn, ...rest]), new Set(games));
+  assert.ok(rest.every((g) => !fresh.includes(g) && !top.includes(g) && !earn.includes(g)));
+  assert.deepEqual(rowsOf(CATALOG, {}).top, []);
+});
+test("the age of a game, and only games of the arcade have a day", () => {
+  const now = Date.UTC(2026, 11, 25, 3);
+  assert.deepEqual(["2026-12-25", "2026-12-26", "2026-12-24", "2026-12-12", "2026-12-10", "2026-10-02"].map((d) => age(d, now)), ["Today", "Today", "Yesterday", "13 days ago", "2 weeks ago", "2 months ago"]);
+  for (const [id, day] of Object.entries(BUILT)) { assert.ok(CATALOG.some((g) => g.id === id), id); assert.match(day, /^202\d-\d\d-\d\d$/); }
+});

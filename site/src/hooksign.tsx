@@ -64,7 +64,7 @@ export function HookSign() {
       <i className="nail" aria-hidden="true" />
       <div className="poster">
         <svg className="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M.6 2.5 Q50 .2 99.3 2 L99.8 97 Q50 99.6 .2 98 Z" /></svg>
-        <p className="line"><b id="hook">v4hooks for retarded pepes only</b><span>clicks today <strong>{(state?.clicks?.today ?? 0).toLocaleString("en-US")}</strong></span></p>
+        <p className="line"><b id="hook">v4hooks for retarded pepes only</b><span>total clicks <strong>{(state?.clicks?.total ?? 0).toLocaleString("en-US")}</strong></span></p>
         <p className="line do">
           <input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} aria-label={`How much ${from}`} style={{ width: `${Math.max(2, amount.length) + 2.4}ch` }} />
           <button type="button" onClick={() => void press()} disabled={busy}>swap {from} for {to}</button>

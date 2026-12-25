@@ -57,8 +57,8 @@ function LevelReady() {
 }
 
 export function Make() {
-  const type = (useSearch({ strict: false }) as { kind?: "hook" | "level" }).kind ?? "game", go = useNavigate();
-  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [earns, setEarns] = useState(NO_EARN);
+  const { kind: type = "game", earn: ticked } = useSearch({ strict: false }) as { kind?: "hook" | "level"; earn?: true }, go = useNavigate();
+  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [earns, setEarns] = useState({ ...NO_EARN, on: !!ticked });
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
   const choose = (kind?: "hook") => { setError(""); void go({ to: "/make", search: kind ? { kind } : {}, replace: true, resetScroll: false }); };

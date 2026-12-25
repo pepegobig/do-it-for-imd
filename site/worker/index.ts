@@ -316,10 +316,12 @@ export class Arcade extends DurableObject<Env> {
     await this.payLate(key).catch((e) => log("prizes_failed", { error: String(e).slice(0, 500) }));
   }
 
-  private clicks(): State["clicks"] {
-    return { today: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM swaps WHERE day = ?", dayOf(Date.now())).one().n };
+  private total: number | null = null; // counted once while this object is awake, because every ping asks for it
+  private clicks(): State["clicks"] { return { total: (this.total ??= this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM swaps").one().n) }; }
+  private noteSwap(hash: string, day: number) {
+    const added = this.ctx.storage.sql.exec("INSERT INTO swaps VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING hash", hash.toLowerCase(), day).toArray().length;
+    if (this.total !== null) this.total += added;
   }
-  private noteSwap(hash: string, day: number) { this.ctx.storage.sql.exec("INSERT INTO swaps VALUES (?, ?) ON CONFLICT DO NOTHING", hash.toLowerCase(), day); }
   /** Counts a transaction once, and only when Ethereum says that it is a swap in our pool that went through. */
   async countSwap(hash: string): Promise<State["clicks"]> {
     const day = await swapDay(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });

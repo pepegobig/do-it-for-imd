@@ -1,5 +1,6 @@
 // Every game on the site, in the order in which Next game goes through them. All of them play in the site's own frame.
 import { FOUND } from "./found.ts";
+import { BUILT } from "./dates.ts";
 import { ruleText } from "./earn.ts";
 import type { Made, Season } from "./types.ts";
 
@@ -19,7 +20,7 @@ export interface Game {
   source: string; // the code, or for live and official games the builder's own page
   away?: true; // its builder refuses frames, so it opens on its own page
   pays?: true; // live: takes payments, so it has the arcade's wallet and an address of its own
-  featured?: true; // first in the list, with a glow. The tile keeps the size of the others
+  added?: string; // YYYY-MM-DD, when the swarm first published it. Unknown for a few
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
   earn?: Made["earn"]; // made: play to earn
@@ -66,8 +67,8 @@ const paid = (id: string, name: string, line: string, source: string, money: str
 const guest = (id: string, name: string, line: string, controls: string, repo: string): Game =>
   ({ id, kind: "guest", name, line, controls, money: "Free to play. No wallet needed.", art: `/art/${id}.webp`, source: launch(repo) });
 
-export const CATALOG: Game[] = [
-  { ...paid("christmas-tree", "IMD Christmas Tree", "Hang an ornament with a wish on a tree that everyone shares.", "https://christmastree.imd.site/", "An ornament costs 0.001 ETH or more. No refunds."), featured: true },
+const FIXED: Game[] = [
+  paid("christmas-tree", "IMD Christmas Tree", "Hang an ornament with a wish on a tree that everyone shares.", "https://christmastree.imd.site/", "An ornament costs 0.001 ETH or more. No refunds."),
   {
     id: "feed-squeek", kind: "ours", name: "Feed Squeek", line: "Shoot the snacks before they pair up and multiply.",
     controls: "Move the mouse to aim the scope. Click or press Space to fire.", money: "Free to play. No wallet needed.",
@@ -133,12 +134,13 @@ export const CATALOG: Game[] = [
   guest("wheelhouse", "Wheelhouse", "Guess what the hamster does next and beat Pip the bot.", "Click or tap.", "launch-2984-website-contract-launch-you"),
   ...FOUND.map(([id, page, name, line, controls]) => live(id, name, line, page, controls)),
 ];
+export const CATALOG: Game[] = FIXED.map((g) => (BUILT[g.id] ? { ...g, added: BUILT[g.id]! } : g));
 export const GAME_IDS = CATALOG.map((g) => g.id);
 export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */
 export function withMade(made: Made[]): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
-    id: m.job, job: m.job, kind: "made", name: m.name, line: m.kind === "remix" ? "A player's remix, built by the IMD swarm." : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
+    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.kind === "remix" ? "A player's remix, built by the IMD swarm." : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
     controls: "Follow the keys shown in the game.", money: m.kind === "hook" ? "Free to play. Test money only." : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.` : "Free to play. No wallet needed.", ...(m.earn ? { earn: m.earn } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}), ...(m.site ? { site: m.site } : {}),
   }));

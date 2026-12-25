@@ -48,7 +48,7 @@ const router = createRouter({
     getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "on-chain" }); }, // its content is on the page above
   }), createRoute({
     getParentRoute: () => root, path: "/make", component: Make,
-    validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level" } => (q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}),
+    validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level"; earn?: true } => ({ ...(q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}), ...(q.earn === true ? { earn: true as const } : {}) }),
   }), createRoute({
     getParentRoute: () => root, path: "/levels", beforeLoad: () => { throw redirect({ to: "/make", search: { kind: "level" } }); }, // the address of the old level page
   }), createRoute({

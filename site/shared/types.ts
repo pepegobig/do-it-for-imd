@@ -57,6 +57,6 @@ export interface State {
   pool: { total: string; imdusd: string; eth: string; token: string | null } | null; // for players: IMD (with the players' wallet), and imdUSD, ETH and DOITFORIMD from donations and swaps
   tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
-  clicks: { today: number }; // swaps with the two buttons of the pink sign that went through since 00:00 UTC
+  clicks: { total: number }; // all swaps with the two buttons of the pink sign that ever went through
   asOf: number; // unix ms of the last successful refresh
 }

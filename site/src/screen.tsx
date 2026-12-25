@@ -1,13 +1,16 @@
 import { Link } from "@tanstack/react-router";
+import { useRef } from "react";
 import type { Game } from "../shared/catalog.ts";
+import { BUDGET } from "../shared/earn.ts";
+import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
 import { count, timeLeft, useGames } from "./arcade.tsx";
 import { Art } from "./art.tsx";
+import { Row } from "./row.tsx";
 
 /** The one live fact of a game that makes somebody open it now, or how many people play it. */
 function fact(g: Game, state: State | undefined, now: number): string {
-  const playing = state?.playing[g.id] ?? 0, door = state?.season?.door, tree = state?.season?.tree;
-  if (playing > 0) return `${playing} playing now`;
+  const door = state?.season?.door, tree = state?.season?.tree;
   if (g.id === "swarm-derby" && state?.derby) return `${state.derby.pot} IMD in today's pot`;
   if (g.id === "swarmvent" && door && door.closesAt > now) return door.collecting ? `Door ${door.number}: ${door.raised} of ${door.goal} IMD, ${timeLeft(door.closesAt - now)} left` : `Door ${door.number} is ${door.ready ? "open" : "being built"}`;
   if (g.id === "christmas-tree" && tree?.open && tree.closesAt > now) return `${count(tree.wishes, "wish", "wishes")}, ${tree.pool} ETH in the pool`;
@@ -15,22 +18,41 @@ function fact(g: Game, state: State | undefined, now: number): string {
   return plays > 0 ? count(plays, "play") : g.kind === "made" ? "New" : "";
 }
 
-/** All games. They all have the same size. */
-export function Games({ state, now }: { state: State | undefined; now: number }) {
-  const games = useGames();
+/** One game. `say` is why it is in its row. `short` leaves out what you do in the game, so that three rows fit on a screen. */
+function Tile({ game: g, say, playing = 0, short, lazy }: { game: Game; say: string; playing?: number; short?: boolean; lazy?: boolean }) {
+  const now = playing > 0 ? `${playing} playing now` : say;
   return (
-    <ul className="tiles">
-      {games.map((g, i) => {
-        const live = fact(g, state, now);
-        return (
-          <li key={g.id}>
-            <Link to="/play/$game" params={{ game: g.id }} className={g.featured ? "tile featured" : "tile"}>
-              <Art game={g} lazy={i >= 8} />{g.featured ? <em>Featured</em> : g.earn && <em className="earns">Play to earn</em>}
-              <b>{g.name}</b><span>{g.line}</span>{live && <small>{live}</small>}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <Link to="/play/$game" params={{ game: g.id }} className="tile">
+      <Art game={g} lazy={lazy} />{g.earn && <em>Play to earn</em>}
+      <b>{g.name}</b>{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
+    </Link>
+  );
+}
+
+const WAIT = Array.from({ length: 4 }, (_, i) => ({ id: String(i) }));
+const Waiting = ({ title }: { title: string }) => <Row title={title} items={WAIT} draw={() => <span className="tile wait" aria-hidden="true"><span className="letters" /><b>&nbsp;</b><small>&nbsp;</small></span>} />;
+
+/** The three rows and all other games. The order stays as it was when the page opened, so that no game moves away under a finger. */
+export function Games({ state, now }: { state: State | undefined; now: number }) {
+  const games = useGames(), first = useRef<Rows | null>(null);
+  if (state && !first.current) first.current = rowsOf(games, state.plays);
+  const rows = first.current, live = (g: Game) => state?.playing[g.id] ?? 0;
+  return (
+    <>
+      {rows ? <>
+        <Row title="New games" items={rows.fresh} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
+        {rows.top.length > 0 && <Row title="Most played" items={rows.top} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={count(state?.plays[g.id] ?? 0, "play")} />} />}
+      </> : <><Waiting title="New games" /><Waiting title="Most played" /></>}
+      {!!rows?.earn.length && <Row title="Play to earn" items={rows.earn} later={1000} draw={(g) => <Tile game={g} short lazy playing={live(g)} say={[g.earn!.coin && `${g.earn!.coin} per coin`, g.earn!.task && `${g.earn!.task} per task`].filter(Boolean).join(", ")} />} />}
+      <section className={rows?.earn.length ? "invite small" : "invite"} aria-label="Make a play to earn game">
+        {!rows?.earn.length && <h2>Play to earn</h2>}
+        <p><b>{rows?.earn.length ? "Yours could be next." : "Be the first to make one."}</b> Describe a game and tick one box. Players then earn DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
+        <Link to="/make" search={{ earn: true }} className="button dark">Make a play to earn game</Link>
+      </section>
+      <section aria-labelledby="rest">
+        <div className="shelf-head"><h2 id="rest">More games</h2></div>
+        <ul className="tiles">{(rows?.rest ?? games).map((g) => <li key={g.id}><Tile game={g} lazy playing={live(g)} say={fact(g, state, now)} /></li>)}</ul>
+      </section>
+    </>
   );
 }
