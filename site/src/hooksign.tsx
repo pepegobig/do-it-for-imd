@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { BUY_IMDUSD, CHART, TOKEN } from "../shared/token.ts";
+import { CHART, TOKEN } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
 import { WalletError } from "../shared/x402.ts";
 import { pressEnded, pressId, useArcade } from "./arcade.tsx";
@@ -64,7 +64,7 @@ export function HookSign() {
       <i className="nail" aria-hidden="true" />
       <div className="poster">
         <svg className="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M.6 2.5 Q50 .2 99.3 2 L99.8 97 Q50 99.6 .2 98 Z" /></svg>
-        <p className="line"><b id="hook">v4hooks for retarded pepes only</b><span>total clicks <strong>{(state?.clicks?.total ?? 0).toLocaleString("en-US")}</strong></span></p>
+        <p className="line"><b id="hook">v4hooks for IMD traction</b><span>total clicks <strong>{(state?.clicks?.total ?? 0).toLocaleString("en-US")}</strong></span></p>
         <p className="line do">
           <input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} aria-label={`How much ${from}`} style={{ width: `${Math.max(2, amount.length) + 2.4}ch` }} />
           <button type="button" onClick={() => void press()} disabled={busy}>swap {from} for {to}</button>
@@ -72,7 +72,7 @@ export function HookSign() {
           {about !== null && <span>≈ {nice(about)}</span>}
           <button type="button" className="gratis" onClick={() => void pressFree()} disabled={busy} title="No wallet needed. The donations pay.">click this button, its FREE!</button>
         </p>
-        <p className="small" role="status">{note ? <em key={note}>{note} {link && <a href={link} target="_blank" rel="noopener">see it on Etherscan</a>}</em> : <>literally all you have to do is click this button. 1% of your own swaps lets other retarded pepes play. <button type="button" className="ask" popoverTarget="why">what does it do?</button> · <a href={BUY_IMDUSD} target="_blank" rel="noopener">get imdUSD</a> · <a href={`https://etherscan.io/token/${TOKEN}`} target="_blank" rel="noopener">real contract {TOKEN.slice(0, 6)}…{TOKEN.slice(-4)}</a> <a className="chart" href={CHART} target="_blank" rel="noopener" title="Chart and trades on the IMD explorer" aria-label="Chart and trades on the IMD explorer"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true"><path d="M1.5 1.5h29v29h-29zM16 8.5l7.5 7.5-7.5 7.5L8.5 16z" /></svg></a></>}</p>
+        <p className="small" role="status">{note ? <em key={note}>{note} {link && <a href={link} target="_blank" rel="noopener">see it on Etherscan</a>}</em> : <>literally all you have to do is click this button. 1% of your own swaps lets other pepes play. <button type="button" className="ask" popoverTarget="why">what does it do?</button> · <a href={`https://etherscan.io/token/${TOKEN}`} target="_blank" rel="noopener">real contract {TOKEN.slice(0, 6)}…{TOKEN.slice(-4)}</a> <a className="chart" href={CHART} target="_blank" rel="noopener" title="Chart and trades on the IMD explorer" aria-label="Chart and trades on the IMD explorer"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true"><path d="M1.5 1.5h29v29h-29zM16 8.5l7.5 7.5-7.5 7.5L8.5 16z" /></svg></a></>}</p>
       </div>
       <div id="why" className="more" popover="auto" role="dialog" aria-labelledby="why-title">
         <div>
