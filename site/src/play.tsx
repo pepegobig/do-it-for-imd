@@ -38,7 +38,7 @@ export function Frame({ url, title, poster, kind, game }: { url: string; title: 
 function Away({ game }: { game: Game }) {
   return (
     <div className="frame">
-      <div className="cover"><Art game={game} /><div className="away"><h2>{game.name}</h2><p>{game.line}</p><a className="button" href={game.source} target="_blank" rel="noopener">Play {game.name}</a><p>It opens on the builder's page, because the builder does not let other sites show it.</p></div></div>
+      <div className="cover"><Art game={game} /><div className="away"><h2>{game.name}</h2><p>{game.line}</p><a className="button" href={game.source} target="_blank" rel="noopener">Play {game.name}</a><p>It opens on the builder's page, because the builder does not let other sites show it yet.</p></div></div>
     </div>
   );
 }

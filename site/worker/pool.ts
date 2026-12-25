@@ -1,6 +1,6 @@
 // What waits for players: the players' wallet on Ethereum, which pays for everything that is free here, and the donations. They
 // arrive in the agent wallet, which also holds our own money, so OURS is taken off first. ../../refill.sh moves them to the players'
-// wallet every five minutes, a little at a time, because the key of that wallet is on a server.
+// wallet every hour, a little at a time, because the key of that wallet is on a server.
 import { IMD, PERMIT2, PRICE } from "../shared/x402.ts";
 import { DONATE } from "../shared/catalog.ts";
 import { IMDUSD, TOKEN } from "../shared/token.ts";

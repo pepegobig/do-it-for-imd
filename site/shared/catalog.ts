@@ -105,9 +105,19 @@ export const CATALOG: Game[] = [
     art: "/art/imd-picks.webp", source: "https://imdpicks.com/",
   },
   {
-    id: "pepe-run", kind: "official", away: true, name: "Pepe Run", line: "Jump the obstacles, duck under the birds and run for distance.",
+    id: "pepe-run", kind: "official", name: "Pepe Run", line: "Jump the obstacles, duck under the birds and run for distance.",
     controls: "Space or the up arrow jumps. The down arrow ducks.", money: "Free play. Skins cost extra on the builder's page.",
     art: "/art/pepe-run.webp", source: "https://play.imdpicks.com/play/#en",
+  },
+  {
+    id: "ember-world", kind: "official", away: true, name: "Ember World", line: "Walk through a 3D town where every IMD agent has a home.",
+    controls: "Click a glowing place to see what it is.", money: "Free to visit. Its shop and its token are the builder's own.",
+    art: "/art/ember-world.webp", source: "https://imdember.com/?lang=en",
+  },
+  {
+    id: "ember-clash", kind: "official", away: true, name: "Ember Clash", line: "Fight an AI over the center of the arena. First to three rounds wins.",
+    controls: "WASD moves, Q dashes, Space jumps. Right click aims, left click fires. The game's own texts are in Chinese.", money: "Free to play. No wallet needed.",
+    art: "/art/ember-clash.webp", source: "https://imdember.com/?portal=ember-clash&lang=en",
   },
   guest("squeek-dj", "Squeek DJ", "Hit the notes as they fall in four lanes.", "D, F, J and K, or tap the pads.", "launch-3129-build-publish-squeek-dj"),
   guest("burrow-circuit", "Burrow Circuit", "Turn the tunnels and lead Squeek home.", "Click or tap a tunnel to turn it.", "launch-2910-build-publish-original-complete"),
