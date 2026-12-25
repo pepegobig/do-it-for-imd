@@ -1,6 +1,6 @@
 // What the players' wallet does on Ethereum by itself: free swaps and wishes for visitors without a wallet, and collecting the 1% of
 // each trade for the donation wallet. It holds small amounts, and other contracts may take only what grant() allows them.
-import { encodeFunctionData, keccak256, parseAbi } from "viem/utils";
+import { encodeFunctionData, isAddress, keccak256, parseAbi } from "viem/utils";
 import { privateKeyToAccount } from "viem/accounts";
 import { IMDUSD, LAUNCH, LAUNCH_FACTORY, POOL_ID, POOL_MANAGER, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
 import { IMD, PERMIT2 } from "../shared/x402.ts";
@@ -166,6 +166,25 @@ export async function freeAdd(key: string, kind: FreeKind, text: string, sent?: 
   read(meter, receipt);
   if (receipt && receipt.status !== "0x1") throw new OrderError("ethereum refused this at the last moment. please try again.", hash);
   return { hash, sure: !!receipt, paid };
+}
+
+// ── play to earn ──
+const NOT_PLAYERS = [TOKEN, IMDUSD, IMD, PERMIT2, ROUTER, QUOTER, POOL_MANAGER, LAUNCH_FACTORY, DONATE, "0x000000000000000000000000000000000000dead"].map((a) => a.toLowerCase());
+/** A player's address in small letters, or null. A typo in an address with capital letters is found by its checksum. */
+export function playerAddress(v: unknown): string | null {
+  const a = typeof v === "string" ? v.trim() : "", low = a.toLowerCase();
+  return isAddress(a) && BigInt(low) > 0xffffn && !NOT_PLAYERS.includes(low) ? low : null;
+}
+/** Sends DOITFORIMD from the players' wallet to a player. `tokens` is whole DOITFORIMD. */
+export async function sendPrize(key: string, to: string, tokens: number, sent?: Sent, meter?: Meter): Promise<{ hash: string; sure: boolean; paid: string }> {
+  let hash: Hex;
+  try {
+    hash = await send(key, TOKEN, encodeFunctionData({ abi: erc20, functionName: "transfer", args: [to as Hex, BigInt(tokens) * ONE] }), { most: 50_000_000_000_000n, sent });
+  } catch (e) { throw e instanceof OrderError ? e : new OrderError(BUSY, String(e).slice(0, 500), 503); }
+  const receipt = await receiptOf(hash, 60);
+  read(meter, receipt);
+  if (receipt && receipt.status !== "0x1") throw new OrderError("ethereum refused the payment.", hash);
+  return { hash, sure: !!receipt, paid: String(tokens) };
 }
 
 const factory = parseAbi(["function claimFees(uint64 launchNumber) returns (uint256 amount0, uint256 amount1)"]);

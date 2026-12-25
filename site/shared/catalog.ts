@@ -1,5 +1,6 @@
 // Every game on the site, in the order in which Next game goes through them. All of them play in the site's own frame.
 import { FOUND } from "./found.ts";
+import { ruleText } from "./earn.ts";
 import type { Made, Season } from "./types.ts";
 
 export interface Game {
@@ -21,6 +22,7 @@ export interface Game {
   featured?: true; // first in the list, with a glow. The tile keeps the size of the others
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
+  earn?: Made["earn"]; // made: play to earn
 }
 /** Games that anybody can add something to today, by name. */
 export interface Add {
@@ -137,7 +139,7 @@ export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 export function withMade(made: Made[]): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
     id: m.job, job: m.job, kind: "made", name: m.name, line: m.kind === "remix" ? "A player's remix, built by the IMD swarm." : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
-    controls: "Follow the keys shown in the game.", money: m.kind === "hook" ? "Free to play. Test money only." : "Free to play. No wallet needed.",
+    controls: "Follow the keys shown in the game.", money: m.kind === "hook" ? "Free to play. Test money only." : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.` : "Free to play. No wallet needed.", ...(m.earn ? { earn: m.earn } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}), ...(m.site ? { site: m.site } : {}),
   }));
   return [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];

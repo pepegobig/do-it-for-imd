@@ -8,7 +8,7 @@ const KEY = "struct PoolKey { address currency0; address currency1; uint24 fee; 
 export const abi = parseAbi([
   KEY, "struct Quote { PoolKey poolKey; bool zeroForOne; uint128 exactAmount; bytes hookData; }",
   "function quoteExactInputSingle(Quote params) returns (uint256 amountOut, uint256 gasEstimate)",
-  "function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)", "function approve(address, uint256) returns (bool)",
+  "function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)", "function approve(address, uint256) returns (bool)", "function transfer(address, uint256) returns (bool)",
   "function execute(bytes commands, bytes[] inputs, uint256 deadline) payable",
 ]);
 export const quoteCall = (poolKey: PoolKey, zeroForOne: boolean, exactAmount: bigint) => encodeFunctionData({ abi, functionName: "quoteExactInputSingle", args: [{ poolKey, zeroForOne, exactAmount, hookData: "0x" }] });

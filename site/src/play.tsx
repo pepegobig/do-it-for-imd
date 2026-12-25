@@ -6,6 +6,7 @@ import { type Add, type FreeKind, frameUrl, type Game, nextGame, openAdds, remix
 import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
+import { Earn } from "./earn.tsx";
 import { lendWallet } from "./bridge.ts";
 import { needMore } from "./more.tsx";
 import { NotFound } from "./main.tsx";
@@ -27,7 +28,7 @@ export function Frame({ url, title, poster, kind, game }: { url: string; title: 
       <iframe
         ref={ref} src={url} title={title} allow={kind === "ours" ? "fullscreen; autoplay; gamepad; clipboard-write" : "fullscreen; autoplay; gamepad"} allowFullScreen
         sandbox={SANDBOX[kind]}
-        onLoad={() => { setReady(true); ref.current?.contentWindow?.focus(); }}
+        onLoad={() => { setReady(true); if (document.activeElement?.tagName !== "INPUT") ref.current?.contentWindow?.focus(); }} // a player may be typing an address
       />
       <div className="cover" data-gone={ready || undefined} aria-hidden={ready}>{poster}<p role="status">{ready ? "" : title}</p></div>
     </div>
@@ -149,6 +150,7 @@ export function Play() {
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
         {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
+        {game.earn && game.job && <Earn key={game.id} job={game.job} rule={game.earn} restarts={round} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}

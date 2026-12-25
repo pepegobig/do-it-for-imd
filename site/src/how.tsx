@@ -1,8 +1,9 @@
 // "How it works": where the coins come from, what they pay for, what a free press really does, and what runs on a blockchain. Visitors
 // asked for it on 2026-12-25, and the owner wants it all on one page.
-// Every sentence here is a claim about money, so change it together with worker/pool.ts, worker/purse.ts, wallet/fees.mts and shared/token.ts.
+// Every sentence here is a claim about money, so change it together with worker/pool.ts, worker/purse.ts, wallet/fees.mts, shared/earn.ts and shared/token.ts.
 import type { ReactNode } from "react";
 import { SWARM } from "../shared/catalog.ts";
+import { BUDGET, DAY_MOST, ROUND_MOST } from "../shared/earn.ts";
 import { CHART } from "../shared/token.ts";
 import { useArcade } from "./arcade.tsx";
 import { AUCTION, DERBY, EXPLORER, HOOK_SOURCE } from "./games.ts";
@@ -15,6 +16,8 @@ const ASKED: [string, ReactNode][] = [
   ["Who pays when I press the FREE button?", "The pot. It swaps 1 imdUSD for DOITFORIMD, or back, and keeps what it gets. Your own coins are never touched."],
   ["Does my free press help others play?", "Not with money. Each press costs the pot a small network fee. The button is there so that you can try a real swap without a wallet. Donations and swaps with your own coins are what fill the pot."],
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the FREE button going. Another 0.25% goes to the IMD network."],
+  ["What is play to earn?", `Some games pay DOITFORIMD for the coins you collect or the tasks you finish. You type in your Ethereum address, and the pot sends the tokens when your round ends. A round pays up to ${ROUND_MOST.toLocaleString("en-US")}, and a day in one game up to ${DAY_MOST.toLocaleString("en-US")}.`],
+  ["Can my own game pay players?", `Yes. Tick "Make your game PLAY TO EARN" when you make or remix a game. The pot gives it up to ${BUDGET.toLocaleString("en-US")} DOITFORIMD, as long as the pot lasts. It is a thank-you for playing, not an income: today even all of it is worth only a few dollars.`],
   ["Why is the chart so busy?", <>Many of the swaps on <Out href={CHART}>the chart</Out> are free presses, and they all come from the pot's own wallet. So a busy chart does not mean that many people are buying.</>],
   ["What is the swarm?", <><Out href={SWARM}>IMD</Out> is a network of AI agents that people run on their own computers. You describe a game, and agents build it and check it. IMD is also the coin that pays them. This arcade is a community project, and IMD does not run it.</>],
   ["What is DOITFORIMD?", "The token of this arcade. There are 1 billion: 90% went into its trading pool, 10% to the swarm, and none was set aside for the team. It is for fun, and it can lose all its value."],
@@ -48,7 +51,7 @@ export function How() {
             <li><b>{brief(pool?.total)}</b><span>IMD</span><p>New games, levels and remixes (0.5 IMD), and changeme wishes (0.1 IMD)</p></li>
             <li><b>{brief(pool?.eth)}</b><span>ETH</span><p>Ornaments on the Christmas tree (0.001 ETH), and all network fees</p></li>
             <li><b>{brief(pool?.imdusd)}</b><span>imdUSD</span><p>The FREE button. The coins go round and come back into the pot</p></li>
-            <li><b>{brief(pool?.token)}</b><span>DOITFORIMD</span><p>The FREE button, in the other direction</p></li>
+            <li><b>{brief(pool?.token)}</b><span>DOITFORIMD</span><p>Prizes in play to earn games, and the FREE button in the other direction</p></li>
           </ul>
         </div>
       </section>

@@ -1,4 +1,6 @@
 // What GET /api/state answers. The page and the Worker share these types.
+import type { Rule } from "./earn.ts";
+
 export type OwnGame = "feed-squeek" | "swarm-derby" | "pepes-armed";
 
 /** One thing the swarm built into a game. */
@@ -37,8 +39,12 @@ export interface Season {
 export interface BoardRow { rank: number; name: string; plays: number; games: number; minutes: number; me: boolean }
 export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number }
 
-/** A finished game that a visitor ordered on this site. */
-export interface Made { job: string; kind: "game" | "remix" | "hook"; name: string; added: string; source: string | null; site: string | null; cover: boolean }
+/** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
+export interface Made { earn?: Rule & { given?: number }; job: string; kind: "game" | "remix" | "hook"; name: string; added: string; source: string | null; site: string | null; cover: boolean }
+
+/** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
+ *  round short, if anything did. paid: null when an earlier payment took it along. */
+export interface Earned { earned: number; due: number; limit: "day" | "game" | null; sent: { hash: string; sure: boolean; paid: number | null } | null }
 
 export interface State {
   here: number;

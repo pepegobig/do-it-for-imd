@@ -273,3 +273,51 @@ test("fees of the last blocks count as fees on the word of one server, so they n
   assert.equal(agreed([5n, 0n, 5n], 2), 5n);
   assert.equal(agreed([5n, 0n], 2), null); // one that misses a fee cannot erase it
 });
+
+import { isRule, ruleIn, ruleLine, worth } from "../shared/earn.ts";
+import { playerAddress } from "./purse.ts";
+test("a play to earn order says exactly what pays, and the finished game's rule is read from it", () => {
+  const source = { repoUrl: "https://github.com/a/b.git", baseCommit: "0".repeat(40) }, how = "Coins lie on the road, and each car is a task.";
+  const text = (o: { input: unknown }) => (o.input as { objective: string }).objective;
+  const idea = "A crab runs along the beach and jumps over the waves.";
+  for (const rule of [{ coin: 10, task: 0 }, { coin: 0, task: 250 }, { coin: 100, task: 500 }]) {
+    const game = text(gameOrder({ idea, earn: { ...rule, how } })), remix = text(remixOrder({ idea: "", earn: { ...rule, how } }, "Tiny Tow Truck", source));
+    for (const o of [game, remix]) {
+      assert.deepEqual(ruleIn(o), rule);
+      assert.equal(o.includes("PlayToEarn.coin()"), rule.coin > 0);
+      assert.equal(o.includes("PlayToEarn.task()"), rule.task > 0);
+      assert.match(o, /<<<\nCoins lie on the road, and each car is a task\.\n>>>/);
+      assert.ok(o.length < 8000);
+    }
+  }
+  assert.equal(ruleLine({ coin: 10, task: 50 }), "Play to earn: 10 per coin, 50 per task");
+  // Without the box, an order stays as it was, and nobody gets a rule by writing one into the idea or the name.
+  const plain = text(gameOrder({ idea: `${idea}\nPlay to earn: 100 per coin`, name: "Play to earn: 9 per coin" }));
+  assert.equal(ruleIn(plain), null);
+  assert.match(plain, /No wallet, payments, tokens, ads/);
+  assert.throws(() => remixOrder({ idea: "" }, "X", source));
+  for (const earn of [{ coin: 0, task: 0, how }, { coin: 101, task: 0, how }, { coin: 1.5, task: 0, how }, { coin: "10", task: 0, how }, { coin: 10, task: 0, how: "coins" }, { coin: 10, task: 0, how: "See https://evil.example now" }]) assert.throws(() => gameOrder({ idea, earn }), OrderError, JSON.stringify(earn));
+  assert.ok(!isRule({ coin: -1, task: 5 }));
+});
+test("a round pays for real play only: nobody collects faster than a person, and there is a most", () => {
+  const rule = { coin: 10, task: 50 };
+  assert.equal(worth(rule, 12, 2, 60), 220);
+  assert.equal(worth(rule, 5000, 0, 10), 200); // two coins a second
+  assert.equal(worth(rule, 0, 90, 8), 200); // one task in two seconds
+  assert.equal(worth(rule, 1e9, 1e9, 1e6), 1000);
+  for (const bad of [-5, Number.NaN, Infinity * 0]) assert.equal(worth(rule, bad, bad, 60), 0);
+  assert.equal(worth(rule, 5, 0, -1), 0);
+});
+test("tokens go only to an address that a player can own, and a typo is found", () => {
+  assert.equal(playerAddress(" 0xc3F59E5dD9e8D8a74631c0ea68E38fD49FF1b04c "), null); // not the checksum of this address
+  assert.equal(playerAddress("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"), "0xd8da6bf26964af9d7eed9e03e53415d37aa96045");
+  assert.equal(playerAddress("0xd8da6bf26964af9d7eed9e03e53415d37aa96045"), "0xd8da6bf26964af9d7eed9e03e53415d37aa96045");
+  assert.equal(playerAddress("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96046"), null);
+  for (const v of [DONATE, "0x" + "0".repeat(40), "0x" + "0".repeat(39) + "1", "vitalik.eth", "", null, 5]) assert.equal(playerAddress(v), null, String(v));
+});
+test("prizes leave enough DOITFORIMD for the free button", () => {
+  const per = "46000", held = (pot: bigint, gifts: bigint) => heldOf({ ready: "0", allowed: "0", donated: "0", imdusd: "0", eth: (10n ** 16n).toString(), pot: { imdusd: "0", eth: (5n * 10n ** 15n).toString(), token: (pot * 10n ** 18n).toString() } }, (gifts * 10n ** 18n).toString());
+  assert.equal(missing("prize", held(100_000n, 0n), per), null);
+  assert.deepEqual(missing("prize", held(50_000n, 0n), per), { coin: "DOITFORIMD", soon: false });
+  assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
+});

@@ -1,15 +1,16 @@
 // The arcade's Worker. /api/ping counts who is here and what they play, /api/state gives the live numbers, /api/order takes
 // orders. Everything else is the static page. No game runs on this origin: see own.ts and ../../play.
 import { DurableObject } from "cloudflare:workers";
-import type { Board, Built, Derby, Made, Season, State } from "../shared/types.ts";
+import type { Board, Built, Derby, Earned, Made, Season, State } from "../shared/types.ts";
 import { addTime, goodName, isPlayer, readBoard, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
-import { A_DAY, firstPaid, type Free, heldOf, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
+import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
-import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, type Sent, swapDay } from "./purse.ts";
+import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, playerAddress, sendPrize, type Sent, swapDay } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
+import { BUDGET, DAY_MOST, LEAST_SENT, type Rule, SENT_MOST, worth } from "../shared/earn.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
@@ -28,7 +29,8 @@ const MAX_VISITORS = 20_000;
 const HOUR = 3_600_000;
 /** What one visitor may do, and in what time. IMD takes 30 quotes a minute from the whole site, so nobody may use them all. Each reported
  *  swap is read from Ethereum. The other two keep the leaderboard clean. What the donations pay for has its own protection: A_DAY and tooFast in pool.ts. */
-const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
+const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], round: [40, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
+const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after this time
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
@@ -55,14 +57,20 @@ export class Arcade extends DurableObject<Env> {
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order. job: empty until it is sent
       "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT, raw TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
+      // Rounds in play to earn games, with the game's rule. payout: null while the round runs, '' when its tokens wait, and then the id of their payment in "asked".
+      "rounds (id TEXT PRIMARY KEY, job TEXT NOT NULL, visitor TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, coin INTEGER NOT NULL, task INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, payout TEXT)",
+      "given (job TEXT PRIMARY KEY, tokens INTEGER NOT NULL)", // what each play to earn game gave away, in whole DOITFORIMD
       "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps with the two buttons of the pink sign that went through
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
+    ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_of ON rounds (job, at)");
+    ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_due ON rounds (payout, address)");
     for (const [table, column, type] of [["asked", "raw", "TEXT"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"]]) // tables from before 2026-12-25
       if (!ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column).toArray().length) ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
 
   private madeGames(): Made[] {
-    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job));
+    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job))
+      .map((g) => (g.earn ? { ...g, earn: { ...g.earn, given: this.given(g.job) } } : g));
   }
   private isGame(id: string): boolean { return GAME_IDS.includes(id) || this.ctx.storage.sql.exec("SELECT 1 FROM made WHERE job = ?", id).toArray().length > 0; }
 
@@ -163,19 +171,15 @@ export class Arcade extends DurableObject<Env> {
       sql.exec("DELETE FROM asked WHERE at < ? AND answer IS NOT NULL", Date.now() - 72 * HOUR);
       for (const was of sql.exec<{ id: string; hash: string | null; nonce: number; answer: string | null; raw: string | null }>("SELECT id, hash, nonce, answer, raw FROM asked WHERE id = ? OR (visitor = ? AND answer IS NULL)", id, visitor).toArray()) {
         if (was.answer) return JSON.parse(was.answer);
-        const end = was.hash ? await outcome(key, { hash: was.hash, nonce: was.nonce, raw: was.raw }) : "failed"; // without a hash nothing was sent
+        const end = await this.ended(key, was);
         if (end === "open") return { problem: "Your last one is still on its way. Ethereum is slow right now.", status: 429 };
-        if (end !== "done") { sql.exec("DELETE FROM asked WHERE id = ?", was.id); this.unspend(`press ${was.id}`); continue; }
-        const answer = { hash: was.hash!, sure: true };
-        this.ctx.waitUntil(this.countSwap(was.hash!));
-        sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(answer), was.id);
-        if (was.id === id) return answer;
+        if (end !== "failed" && was.id === id) return end;
       }
       sql.exec("INSERT INTO asked (id, visitor, at) VALUES (?, ?, ?)", id, visitor, Date.now());
       noted = true;
       return await this.inLine(async () => {
         const chosen = await this.choose(options, spent, visitor);
-        if ("problem" in chosen) { sql.exec("DELETE FROM asked WHERE id = ?", id); return chosen; }
+        if ("problem" in chosen) { this.forget(id); return chosen; }
         const done = await work(key, chosen.what, (tx) => { left = true; sql.exec("UPDATE asked SET hash = ?, nonce = ?, raw = ? WHERE id = ?", tx.hash, tx.nonce, tx.raw, id); }, meter);
         if (done.sure) sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(done), id);
         if (done.sure && meter.sure) sql.exec("UPDATE spent SET gwei = ? WHERE id = ?", Number(meter.wei) / 1e9 + (chosen.what === "wish" ? 1_000_000 : 0), spent); // the real cost instead of the most
@@ -188,11 +192,96 @@ export class Arcade extends DurableObject<Env> {
       const known = e instanceof OrderError;
       // An OrderError means that nothing was sent, or that Ethereum refused it. Anything else after a transaction left keeps its notes, and
       // the next press asks for its end first. Fees that were paid stay in the hourly brake, also for a refused transaction.
-      if (noted && (known || !left)) sql.exec("DELETE FROM asked WHERE id = ? AND answer IS NULL", id);
+      if (noted && (known || !left)) this.forget(id);
       if (noted && (known || !left)) { if (meter.wei > 0n || !meter.sure) sql.exec("UPDATE spent SET gwei = ? WHERE id = ?", meter.sure ? Number(meter.wei) / 1e9 : 600_000, spent); else this.unspend(spent); }
       log("free_failed", { what, problem: known ? e.problem : "unknown", detail: String(known ? e.detail : e).slice(0, 500) });
       return { problem: known ? e.problem : "That did not work. Please try again.", status: known ? e.status : 503 };
     } finally { this.paying.delete(visitor); this.running.delete(id); }
+  }
+  /** Forgets a press that sent nothing, and gives its tokens back to the players who earned them. */
+  private forget(id: string) {
+    this.ctx.storage.sql.exec("DELETE FROM asked WHERE id = ? AND answer IS NULL", id);
+    this.ctx.storage.sql.exec("UPDATE rounds SET payout = '' WHERE payout = ?", id);
+  }
+  /** Asks Ethereum how an earlier press ended, and notes it. */
+  private async ended(key: string, was: { id: string; hash: string | null; nonce: number; raw: string | null }): Promise<"open" | "failed" | { hash: string; sure: boolean }> {
+    const end = was.hash ? await outcome(key, { hash: was.hash, nonce: was.nonce, raw: was.raw }) : "failed"; // without a hash nothing was sent
+    if (end === "failed") { this.forget(was.id); this.unspend(`press ${was.id}`); }
+    if (end !== "done") return end;
+    const answer = { hash: was.hash!, sure: true };
+    this.ctx.waitUntil(this.countSwap(was.hash!));
+    this.ctx.storage.sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(answer), was.id);
+    return answer;
+  }
+
+  // ── play to earn (the limits are in shared/earn.ts) ──
+  private given = (job: string) => this.ctx.storage.sql.exec<{ tokens: number }>("SELECT tokens FROM given WHERE job = ?", job).toArray()[0]?.tokens ?? 0;
+  /** What a player earned today in this game. One address counts together from everywhere, and so does one visitor with many addresses. */
+  private today = (job: string, visitor: string, address: string) => this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(amount), 0) n FROM rounds WHERE job = ? AND at >= ? AND (visitor = ? OR address = ?)", job, dayOf(Date.now()) * 86_400_000, visitor, address).one().n;
+  /** Tokens that wait for their payment. */
+  private due = (address: string) => this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(amount), 0) n FROM rounds WHERE payout = '' AND address = ?", address).one().n;
+  /** The rule of a finished play to earn game that the arcade lists. */
+  ruleOf(job: string): Rule | null {
+    const made = this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made WHERE job = ?", job).toArray()[0];
+    return made ? (JSON.parse(made.game) as Made).earn ?? null : null;
+  }
+  /** Starts a round. Nobody starts one that cannot pay. */
+  openRound(visitor: string, job: string, address: string, rule: Rule): { round: string; due: number } | Refusal {
+    const sql = this.ctx.storage.sql, now = Date.now(), snap = this.snapshot();
+    if (this.given(job) >= BUDGET) return { problem: `This game gave away all of its ${BUDGET.toLocaleString("en-US")} DOITFORIMD. You can still play it for fun.`, status: 409 };
+    if (this.today(job, visitor, address) >= DAY_MOST) return { problem: `You earned ${DAY_MOST.toLocaleString("en-US")} DOITFORIMD in this game today, and that is the most for one day. You can still play it for fun.`, status: 409 };
+    const no = snap?.pool && missing("prize", heldOf(snap.pool, snap.token?.held ?? null, this.unpaid()), snap.token?.per ?? null);
+    if (no && !no.soon) return { problem: `The pot needs more ${no.coin} before this game can pay again. You can still play it for fun.`, status: 409 };
+    sql.exec("DELETE FROM rounds WHERE amount = 0 AND (at < ? OR (payout IS NULL AND job = ? AND visitor = ? AND address = ?))", now - ROUND_LASTS, job, visitor, address);
+    const round = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task) VALUES (?, ?, ?, ?, ?, ?, ?)", round, job, visitor, address, now, rule.coin, rule.task);
+    return { round, due: this.due(address) };
+  }
+  /** Ends a round and pays what waits for this player. The same round again gets the same answer, so a lost answer costs nothing. */
+  async closeRound(visitor: string, round: string, coins: number, tasks: number): Promise<Earned | Refusal> {
+    const sql = this.ctx.storage.sql, now = Date.now();
+    const r = sql.exec<{ job: string; visitor: string; address: string; at: number; coin: number; task: number; amount: number; payout: string | null }>("SELECT * FROM rounds WHERE id = ?", round).toArray()[0];
+    if (!r) return { problem: "This round is too old, so it does not count any more. Play another one.", status: 404 };
+    let limit: Earned["limit"] = null;
+    if (r.payout === null) {
+      const full = worth(r, coins, tasks, (now - r.at) / 1000), left = BUDGET - this.given(r.job), today = DAY_MOST - this.today(r.job, r.visitor, r.address);
+      r.amount = Math.max(0, Math.min(full, left, today)); r.payout = "";
+      if (full > r.amount || Math.min(left, today) === r.amount) limit = left <= today ? "game" : "day";
+      sql.exec("UPDATE rounds SET amount = ?, payout = '' WHERE id = ?", r.amount, round);
+      sql.exec("INSERT INTO given VALUES (?, ?) ON CONFLICT(job) DO UPDATE SET tokens = tokens + excluded.tokens", r.job, r.amount);
+      log("round", { job: r.job, coins, tasks, seconds: Math.round((now - r.at) / 1000), earned: r.amount });
+    }
+    if (r.payout && r.payout !== round) { // an earlier or later payment took these tokens along
+      const by = sql.exec<{ hash: string | null; answer: string | null }>("SELECT hash, answer FROM asked WHERE id = ?", r.payout).toArray()[0];
+      return { earned: r.amount, due: this.due(r.address), limit, sent: by?.hash ? { hash: by.hash, sure: !!by.answer, paid: null } : null };
+    }
+    const out = r.payout === round || this.due(r.address) >= LEAST_SENT ? await this.payPlayer(visitor, r.address, round) : null;
+    if (out && "problem" in out) log("prize_waits", { address: r.address, problem: out.problem });
+    return { earned: r.amount, due: this.due(r.address), limit, sent: out && !("problem" in out) ? { hash: out.hash, sure: out.sure, paid: "paid" in out ? Number(out.paid) : null } : null };
+  }
+  /** Sends a player the tokens that wait. When it cannot, they wait on, and tick() tries again. */
+  private payPlayer(visitor: string, address: string, id: string) {
+    return this.pay(visitor, id, ["prize"], (key, _, sent, meter) => {
+      const sql = this.ctx.storage.sql;
+      let tokens = 0; // counted and marked in one go, so no token is in two payments
+      for (const r of sql.exec<{ id: string; amount: number }>("SELECT id, amount FROM rounds WHERE payout = '' AND address = ? AND amount > 0 ORDER BY at LIMIT 500", address).toArray()) {
+        if (tokens + r.amount > SENT_MOST) break;
+        tokens += r.amount;
+        sql.exec("UPDATE rounds SET payout = ? WHERE id = ?", id, r.id);
+      }
+      if (tokens < LEAST_SENT) throw new OrderError("These tokens are on their way already.");
+      return sendPrize(key, address, tokens, sent, meter);
+    });
+  }
+  /** Finds out how open payments ended, and sends what still waits, also when the player has left. */
+  private async payLate(key: string) {
+    const sql = this.ctx.storage.sql, now = Date.now();
+    for (const was of sql.exec<{ id: string; hash: string | null; nonce: number; raw: string | null }>("SELECT id, hash, nonce, raw FROM asked WHERE answer IS NULL AND at < ? AND id IN (SELECT payout FROM rounds)", now - 180_000).toArray())
+      if (!this.running.has(was.id)) await this.ended(key, was).catch((e) => log("prize_unclear", { id: was.id, error: String(e).slice(0, 300) }));
+    for (const { address } of sql.exec<{ address: string }>("SELECT address FROM rounds WHERE payout = '' GROUP BY address HAVING SUM(amount) >= ? ORDER BY MIN(at) LIMIT 5", LEAST_SENT).toArray()) {
+      const out = await this.payPlayer(`late ${address}`, address, crypto.randomUUID().replaceAll("-", ""));
+      if ("problem" in out) { log("prize_waits", { address, problem: out.problem }); if (out.status !== 422) break; } // the pot or Ethereum, so the others wait too
+    }
   }
   /** Swaps once for a visitor without a wallet. What it brings stays in the pot. When the pot is out of one coin, it swaps the other way,
    *  so the coins go round and the button works until both are used up. */
@@ -209,7 +298,7 @@ export class Arcade extends DurableObject<Env> {
       return { problem: "Ethereum does not answer right now. Please try again in a minute.", status: 503 };
     }
   }
-  /** Runs every ten minutes, also when nobody is here: follows the orders, and collects the 1% of the trades. */
+  /** Runs every ten minutes, also when nobody is here: follows the orders, collects the 1% of the trades, and sends earned tokens that wait. */
   async tick() {
     await this.refresh();
     const key = this.env.FREE_KEY, kv = this.ctx.storage.kv;
@@ -224,6 +313,7 @@ export class Arcade extends DurableObject<Env> {
         if (got) log(`fees_${got.status}`, got);
       });
     } catch (e) { log("claim_failed", { error: String(e).slice(0, 500) }); }
+    await this.payLate(key).catch((e) => log("prizes_failed", { error: String(e).slice(0, 500) }));
   }
 
   private clicks(): State["clicks"] {
@@ -435,6 +525,25 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (!text) return answer({ problem: "Type 3 to 140 friendly characters, without links." }, 422);
     const done = await arcade.addForFree(visitor, body.id, kind, text);
     return "problem" in done ? answer({ problem: done.problem, coin: done.coin }, done.status) : answer(done);
+  }
+  if (path.startsWith("/api/earn/") && request.method === "POST") {
+    if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "Rounds count only on this site." }, 403);
+    const body = await read(request, 500), visitor = await visitorOf(request);
+    if (!body || !(await arcade.may("round", visitor))) return answer({ problem: body ? "That is a lot of rounds. Please wait a minute." : "This round is not complete." }, body ? 429 : 400);
+    if (path === "/api/earn/end") {
+      if (!isId(body.round) || typeof body.coins !== "number" || typeof body.tasks !== "number") return answer({ problem: "This round is not complete." }, 400);
+      const done = await arcade.closeRound(visitor, body.round, body.coins, body.tasks);
+      return answer(done, "problem" in done ? done.status : 200);
+    }
+    if (path === "/api/earn/start") {
+      const address = playerAddress(body.address), id = typeof body.job === "string" ? body.job : "";
+      if (!address) return answer({ problem: "This is not an Ethereum address that can receive tokens. Copy it from your wallet again: 0x and 40 characters." }, 422);
+      if (HIDDEN.includes(id) || !(await arcade.knows(id))) return answer({ problem: "This game was not made here." }, 404);
+      const rule = (await arcade.ruleOf(id)) ?? (await jobView(id).then((j) => (j.playable ? j.earn : null))); // a game that finished a minute ago is not in the list yet
+      if (!rule) return answer({ problem: "This game does not pay tokens." }, 404);
+      const open = await arcade.openRound(visitor, id, address, rule);
+      return answer(open, "problem" in open ? open.status : 200);
+    }
   }
   const job = /^\/api\/job\/([^/]+)$/.exec(path);
   if (job && request.method === "GET") return (await arcade.knows(job[1]!)) ? answer(await jobView(job[1]!)) : answer({ problem: "This order was not made here." }, 404);

@@ -3,6 +3,7 @@
 // wallet every hour, a little at a time, because the key of that wallet is on a server.
 import { IMD, PERMIT2, PRICE } from "../shared/x402.ts";
 import { DONATE } from "../shared/catalog.ts";
+import { SENT_MOST } from "../shared/earn.ts";
 import { IMDUSD, TOKEN } from "../shared/token.ts";
 import { callData } from "./lib.ts";
 import type { Pot } from "./purse.ts";
@@ -36,7 +37,7 @@ export async function readPool(wallet: string, servers = ETHEREUM): Promise<Pool
 
 // ── what the donations can pay for ──
 export type Coin = "IMD" | "ETH" | "imdUSD" | "DOITFORIMD";
-export type Free = "order" | "wish" | "change" | "buy" | "sell";
+export type Free = "order" | "wish" | "change" | "buy" | "sell" | "prize"; // prize: what a play to earn game pays
 const ONE = 10n ** 18n, MILLI = ONE / 1000n;
 const FEE = (3n * MILLI) / 10n; // the network fee of one free action must fit in this
 const FEES_LEFT = 2n * MILLI; // wishes leave this much, or nothing else could pay its network fee
@@ -52,6 +53,7 @@ export const heldOf = (p: Pool, token: string | null, sent = 0n): Held => ({
 export function missing(what: Free, held: Held, per: string | null): { coin: Coin; soon: boolean } | null {
   if (what === "sell" && !per) return { coin: "DOITFORIMD", soon: true }; // without a price nobody knows how many a sell needs
   const needs: [Coin, bigint, bigint?][] = what === "order" ? [["IMD", PRICE]] : what === "change" ? [["IMD", ONE / 10n], ["ETH", FEE]] : what === "wish" ? [["ETH", MILLI + FEE, FEES_LEFT]]
+    : what === "prize" ? [["DOITFORIMD", BigInt(SENT_MOST) * ONE, BigInt(per ?? 0) * ONE], ["ETH", FEE]] // it leaves enough for the free button
     : what === "buy" ? [["imdUSD", ONE], ["ETH", FEE]] : [["DOITFORIMD", BigInt(per!) * ONE], ["ETH", FEE]];
   const gone = needs.map(([coin, need, left = 0n]) => ({ coin, soon: held[coin].pot + held[coin].gifts >= need + left, now: held[coin].pot >= need && held[coin].pot + held[coin].gifts >= need + left })).filter((n) => !n.now);
   const worst = gone.find((n) => !n.soon) ?? gone[0];
@@ -59,14 +61,14 @@ export function missing(what: Free, held: Held, per: string | null): { coin: Coi
 }
 
 // ── protection against scripts (the owner, 2026-12-24). The page never speaks of it, because no normal player should meet it. ──
-export type Spend = "order" | "wish" | "change" | "swap";
+export type Spend = "order" | "wish" | "change" | "swap" | "prize";
 export const spendOf = (what: Free): Spend => (what === "buy" || what === "sell" ? "swap" : what);
-/** What one visitor may take in a day (UTC). People behind one address count as one visitor. */
-export const A_DAY: Record<Spend, number> = { order: 8, wish: 8, change: 15, swap: 50 };
+/** What one visitor may take in a day (UTC). People behind one address count as one visitor. More prizes than this go out together, with tick(). */
+export const A_DAY: Record<Spend, number> = { order: 8, wish: 8, change: 15, swap: 50, prize: 30 };
 /** The IMD that one free action takes, and the most ETH that it may take with its network fee, in gwei (`most` in purse.ts). The real fee
- *  replaces that number when the transaction has gone through. A swap gives its coins back. */
-const TAKES_IMD: Record<Spend, bigint> = { order: PRICE, wish: 0n, change: ONE / 10n, swap: 0n };
-export const MOST_GWEI: Record<Spend, number> = { order: 0, wish: 1_300_000, change: 2_000_000, swap: 300_000 };
+ *  replaces that number when the transaction has gone through. A swap gives its coins back, and prizes have limits of their own (shared/earn.ts). */
+const TAKES_IMD: Record<Spend, bigint> = { order: PRICE, wish: 0n, change: ONE / 10n, swap: 0n, prize: 0n };
+export const MOST_GWEI: Record<Spend, number> = { order: 0, wish: 1_300_000, change: 2_000_000, swap: 300_000, prize: 50_000 };
 const LEAST_AN_HOUR = { IMD: 2n * PRICE, ETH: (26n * MILLI) / 10n };
 export interface Hour { counts: Partial<Record<Spend, number>>; gwei: number } // what the last hour took
 /** True when one more could take over a quarter of a coin within an hour, for all visitors together. So a script with many addresses

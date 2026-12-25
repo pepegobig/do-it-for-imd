@@ -25,7 +25,7 @@ export function Games({ state, now }: { state: State | undefined; now: number })
         return (
           <li key={g.id}>
             <Link to="/play/$game" params={{ game: g.id }} className={g.featured ? "tile featured" : "tile"}>
-              <Art game={g} lazy={i >= 8} />{g.featured && <em>Featured</em>}
+              <Art game={g} lazy={i >= 8} />{g.featured ? <em>Featured</em> : g.earn && <em className="earns">Play to earn</em>}
               <b>{g.name}</b><span>{g.line}</span>{live && <small>{live}</small>}
             </Link>
           </li>
