@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { findGame, MADE_HOST, remixable } from "../shared/catalog.ts";
-import type { Rule } from "../shared/earn.ts";
+import { LIMIT, type Rule } from "../shared/earn.ts";
 import { count, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Earn, EarnBox, earnOrder, NO_EARN } from "./earn.tsx";
@@ -113,13 +113,15 @@ const CHANGES: [string, string][] = [
 export function Remix() {
   const { game: of } = useParams({ strict: false }) as { game: string }, { earn: ticked } = useSearch({ strict: false }) as { earn?: true }, game = useGames().find((g) => g.id === of || g.job === of);
   const saved = savedOrders().find((o) => o.job === of), made = /^[0-9a-f-]{36}$/.test(of);
-  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [earns, setEarns] = useState({ ...NO_EARN, on: !!ticked });
+  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [chosen, setEarns] = useState<typeof NO_EARN | null>(null);
+  // A game that pays keeps its rewards in the remix, until the visitor changes that.
+  const was = game?.earn, earns = chosen ?? (was ? { on: true, coin: was.coin > 0, task: was.task > 0, coinPays: String(was.coin || LIMIT.coin.usual), taskPays: String(was.task || LIMIT.task.usual), how: "The same way as in the original game." } : { ...NO_EARN, on: !!ticked });
   const { pay, free, resume, step, error, setError } = usePay();
   useResume(resume);
   if (game ? !remixable(game) : !made) return <NotFound />;
   const title = game?.name ?? saved?.title ?? "this game";
   function order(how: typeof pay) {
-    if (idea.trim().length < 15 && (idea.trim() || !earns.on)) return setError("Tell us what should change in the game."); // play to earn alone is a change too
+    if (idea.trim().length < 15 && (idea.trim() || !earns.on || was)) return setError("Tell us what should change in the game."); // play to earn alone is a change too
     const { earn, problem } = earnOrder(earns);
     if (problem) return setError(problem);
     void how("remix", name.trim() || `${title} remix`, { of, idea: idea.trim(), name, earn });
@@ -131,7 +133,7 @@ export function Remix() {
       <form className="order" onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="sheet">
           {ticked && box}
-          <label><span>What should change? {earns.on && <small>(optional with play to earn)</small>}</span>
+          <label><span>What should change? {earns.on && !was && <small>(optional with play to earn)</small>}</span>
             <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6} placeholder="A new look, a new enemy, another rule, a different speed" />
           </label>
           <p className="chips"><span>Need a start?</span>{CHANGES.map(([n, c]) => <button key={n} type="button" onClick={() => { setIdea(idea.trim() ? `${idea.trim()} ${c}` : c); setError(""); }}>{n}</button>)}</p>

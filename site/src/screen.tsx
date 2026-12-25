@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
-import { canEarn, type Game } from "../shared/catalog.ts";
+import { canEarn, type Game, remixable } from "../shared/catalog.ts";
 import { BUDGET } from "../shared/earn.ts";
 import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
@@ -28,6 +28,7 @@ function Tile({ game: g, say, playing = 0, short, lazy }: { game: Game; say: str
         <b>{g.name}</b>{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
       </Link>
       {canEarn(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} search={{ earn: true }} className="to-earn" aria-label={`Remix ${g.name} and make it play to earn`}>Remix, make play to earn</Link>}
+      {g.earn && remixable(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} className="to-earn" aria-label={`Remix ${g.name}`}>Remix</Link>}
     </div>
   );
 }

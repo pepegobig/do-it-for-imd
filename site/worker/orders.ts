@@ -200,7 +200,10 @@ async function compose(f: Fields): Promise<Order> {
   const job = game?.job ?? f.of, made = typeof job === "string" && UUID.test(job) ? await get<Job>(`/jobs/${job}`) : null;
   const repo = made && markOf(made.objective) && made.state === "completed" ? made.delivery?.repoUrl : null;
   if (!repo || !repo.startsWith("https://github.com/identity-md-launches/")) return fail("This game cannot be remixed.");
-  return remixOrder(f, line(made!.objective!.split("\n")[1]?.replace(/^Game: /, ""), 40) || "a Do It For IMD game", await pin(repo));
+  const named = line(made!.objective!.split("\n")[1]?.replace(/^Game: /, ""), 40);
+  // A player who chose no name left "Give it a short, original name" there, so the game's own page says its name, as in the arcade's list.
+  const original = named && !/^Give /.test(named) ? named : (await madeGame(job as string, "remix", null)).name;
+  return remixOrder(f, original, await pin(repo));
 }
 
 /** Quotes an order (free) and returns what a wallet must sign. Nothing is charged here. */
