@@ -10,6 +10,6 @@ Object.defineProperty(window,"PlayToEarn",{value:Object.freeze({start:()=>say("s
  *  ../site/shared/hook.ts). */
 export const GAME_SWAP = `<script>(()=>{let state=null;const all=new Set(),call=f=>{try{f(state)}catch(e){console.error(e)}};
 addEventListener("message",e=>{if(e.source!==parent||e.data?.arcade!=="hook"||!e.data.state)return;state=Object.freeze(e.data.state);all.forEach(call)});
-Object.defineProperty(window,"GameSwap",{value:Object.freeze({open:()=>parent.postMessage({arcade:"swap"},"*"),watch:f=>{if(typeof f!=="function")return;all.add(f);if(state)call(f);parent.postMessage({arcade:"hello"},"*")}})})})()</script>`;
+Object.defineProperty(window,"GameSwap",{value:Object.freeze({open:()=>parent.postMessage({arcade:"swap"},"*"),move:side=>{if(side==="left"||side==="right")parent.postMessage({arcade:"move",side},"*")},watch:f=>{if(typeof f!=="function")return;all.add(f);if(state)call(f);parent.postMessage({arcade:"hello"},"*")}})})})()</script>`;
 export const text = (body, status) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } });
 export const badPath = (path) => /\/\/|\\|%2e|%2f|%5c/i.test(path);

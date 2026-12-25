@@ -338,7 +338,7 @@ test("the age of a game, and only games of the arcade have a day", () => {
   for (const [id, day] of Object.entries(BUILT)) { assert.ok(CATALOG.some((g) => g.id === id), id); assert.match(day, /^202\d-\d\d-\d\d$/); }
 });
 
-import { canEarn, remixable } from "../shared/catalog.ts";
+import { canEarn, hooked, remixable } from "../shared/catalog.ts";
 import { CODE } from "../shared/code.ts";
 test("a game can be remixed when we have its code on GitHub, and a remix names the original", () => {
   const open = CATALOG.filter(remixable);
@@ -434,4 +434,80 @@ test("a game swaps in a pool of its own, and a receipt says which one and if it 
   assert.equal(gameSwapIn(receipt(1, COIN), HOOK), null);
   assert.equal(playerData("0x00000000000000000000000000000000000000aB"), "0x" + "0".repeat(62) + "aB");
   assert.equal(brought({ ...homeOf(COIN), fee: 0, tickSpacing: 1 }).length, 2 + 8 + 64);
+});
+
+import { COOLDOWN_MS, fresh, isPlay, LEAST_MOVES, move as moveIn, PAUSE_MS, playIn, playLine, PLAYS, type PlayKind, type PlayRule, playState, roundFor, run, type Side, until, WIN } from "../shared/hookplay.ts";
+import { look, MOVES_A_DAY, owed, play, pulled, setUpPlay } from "./play.ts";
+import { playOrder, TEMPLATE } from "./orders.ts";
+const KINDS = Object.keys(PLAYS) as PlayKind[], T0 = 1_800_000_000_000;
+test("a pure hook game: the order says which one, starts from the working page, and always fits", () => {
+  for (const kind of KINDS) for (const size of [0, 1, 2] as const) {
+    const rule = { kind, size, win: 50 }, { objective, repoUrl, baseCommit } = playOrder({ idea: "Cats pull on the left and dogs on the right.", name: "Cats vs Dogs", play: rule }).input as { objective: string; repoUrl: string; baseCommit: string };
+    assert.deepEqual(playIn(objective), rule); assert.deepEqual({ repoUrl, baseCommit }, TEMPLATE);
+    assert.equal(ruleIn(objective), null); assert.equal(hookIn(objective), null); // the arcade pays by its own count, so the game cannot report anything
+    assert.match(objective, /The game never says that a swap wins, earns or pays/);
+  }
+  assert.ok((playOrder({ idea: "y".repeat(1500), name: "x".repeat(40), look: "Clean and simple", play: { kind: "last", size: 1, win: 500 } }).input as { objective: string }).objective.length < 8000);
+  assert.equal(playLine({ kind: "tug", size: 0, win: 50 }), "Hook game: tug of war, quick rounds, 50 per win");
+  for (const bad of [null, {}, { kind: "dice", size: 0, win: 5 }, { kind: "tug", size: 3, win: 5 }, { kind: "tug", size: 0, win: 0 }, { kind: "tug", size: 0, win: WIN.most + 1 }, { kind: "constructor", size: 0, win: 5 }]) { assert.ok(!isPlay(bad), JSON.stringify(bad)); assert.throws(() => playOrder({ idea: "Cats against dogs.", play: bad }), OrderError); }
+  assert.match(TEMPLATE.baseCommit, /^[0-9a-f]{40}$/);
+  const again = (remixOrder({ idea: "Make it a snowy night." }, "Cats vs Dogs", { repoUrl: "x", baseCommit: "y" }, { kind: "tug", size: 0, win: 50 }).input as { objective: string }).objective; // a remix keeps the rules
+  assert.deepEqual(playIn(again), { kind: "tug", size: 0, win: 50 }); assert.equal(ruleIn(again), null); assert.match(again, /keep engine\.js and arcade\.js/);
+});
+test("every hook game ends by itself, and looking at it often or once gives the same round", () => {
+  for (const kind of KINDS) for (const size of [0, 1, 2] as const) {
+    const rule: PlayRule = { kind, size, win: 50 };
+    let often = fresh(rule, 7, T0), once = often;
+    for (const [i, side] of (["left", "left", "right", "left"] as Side[]).entries()) { const now = T0 + i * 2300; often = moveIn(rule, run(rule, often, now), side, now, i < 2); once = moveIn(rule, run(rule, once, now), side, now, i < 2); }
+    const end = until(rule, once)!; assert.ok(end - T0 <= (PLAYS[kind].most[size] + 40) * 1000, kind);
+    for (let t = once.t; t <= end; t += 370) often = run(rule, often, t);
+    assert.deepEqual(run(rule, often, end), run(rule, once, end)); assert.ok(once.end || run(rule, once, end).end || run(rule, once, end).start === null);
+    assert.equal(run(rule, once, end - 1000).end, null);
+  }
+});
+test("tug of war: the flag crosses the line of the team that pulls more, then there is a pause", () => {
+  const rule: PlayRule = { kind: "tug", size: 0, win: 50 }; let r = fresh(rule, 1, T0), now = T0;
+  while (!r.end) { r = moveIn(rule, roundFor(rule, r, now)!, "right", now, now === T0); now += 100; }
+  assert.equal(r.end.won, "right"); assert.equal(playState(rule, { round: r, feed: [], score: { left: 0, right: 1, all: 0, last: 0, none: 0 }, holder: null, now }, null, now).right, 1);
+  assert.equal(roundFor(rule, r, r.end.at + PAUSE_MS - 1), null); assert.equal(roundFor(rule, r, r.end.at + PAUSE_MS)!.no, 2);
+});
+const table = () => {
+  const db = new DatabaseSync(":memory:"), kept = new Map<string, unknown>();
+  const store = { sql: { exec: <T,>(q: string, ...a: SQLInputValue[]) => { const rows = db.prepare(q).all(...a) as T[]; return { toArray: () => rows }; } }, kv: { get: <T,>(k: string) => structuredClone(kept.get(k)) as T | undefined, put: <T,>(k: string, v: T) => { kept.set(k, structuredClone(v)); } } } as unknown as Parameters<typeof look>[0];
+  setUpPlay(store.sql); return store;
+};
+const who = (visitor: string, address: string | null = `0x${visitor}`, real = false) => ({ visitor, who: visitor, address, real });
+test("a hook game pays the free players of the winning side once, and never a swap with own coins", () => {
+  const store = table(), rule: PlayRule = { kind: "tug", size: 0, win: 50 }; let now = T0, won: string[] = [];
+  const go = (m: ReturnType<typeof who>, side: Side) => { const out = play(store, "g", rule, m, side, now); assert.ok(!("problem" in out), JSON.stringify(out)); won.push(...out.winners.map((w) => w.visitor)); return out; };
+  // a and b pull left for free, c only once, d has no address, e swaps own coins, f pulls right
+  for (let i = 0; !won.length && i < 9; i++) { now += 2000; for (const w of look(store, "g", rule, now).winners) won.push(w.visitor); go(who("a"), "left"); go(who("b"), "left"); if (i === 0) go(who("c"), "left"); go(who("d", null), "left"); if (!won.length) go(who("e", "0xe", true), "left"); if (i < 1) go(who("f"), "right"); }
+  assert.deepEqual(won.sort(), ["a", "b"]);
+  assert.deepEqual(look(store, "g", rule, now + 1000).winners, []); // only once
+  const late = play(store, "g", rule, who("a"), "left", now + 2000); assert.ok("problem" in late && late.status === 409); // the pause
+  assert.equal(look(store, "g", rule, now).live.score.left, 1);
+});
+test("everybody moves at the same pace, and one visitor cannot move for ever", () => {
+  const store = table(), rule: PlayRule = { kind: "fires", size: 2, win: 50 };
+  assert.ok(!("problem" in play(store, "g", rule, who("a"), "left", T0)));
+  const soon = play(store, "g", rule, who("a"), "left", T0 + 900); assert.ok("problem" in soon && soon.status === 429);
+  assert.ok(!("problem" in play(store, "g", rule, who("b"), "left", T0 + 900)));
+  store.sql.exec("UPDATE movers SET l = ? WHERE visitor = 'a'", MOVES_A_DAY);
+  const many = play(store, "g", rule, who("a"), "left", T0 + 5000); assert.ok("problem" in many && /one day/.test(many.problem));
+  assert.ok(COOLDOWN_MS >= 1700 && LEAST_MOVES > 1);
+});
+test("the crown pays only when there was somebody to beat, and the donations owe one swap for many moves", () => {
+  const rule: PlayRule = { kind: "last", size: 0, win: 50 }, alone = table(), two = table();
+  play(alone, "g", rule, who("a"), "left", T0); assert.deepEqual(look(alone, "g", rule, T0 + 60_000).winners, []);
+  play(two, "g", rule, who("a"), "left", T0); play(two, "g", rule, who("b"), "right", T0 + 1000); play(two, "g", rule, who("c"), "right", T0 + 1500);
+  assert.deepEqual(owed(two, "g", rule, T0 + 2000), { left: 1, right: 2 });
+  pulled(two, "g", rule, T0 + 2000, null); assert.equal(owed(two, "g", rule, T0 + 3000), null); // one try at a time
+  assert.deepEqual(look(two, "g", rule, T0 + 60_000).winners.map((w) => w.visitor), ["c"]);
+  play(two, "g", rule, who("a"), "left", T0 + 90_000); pulled(two, "g", rule, T0 + 91_000, { left: 1, right: 2 });
+  assert.deepEqual(owed(two, "g", rule, T0 + 400_000), { left: 1, right: 0 }); // the move that came during the swap stays
+});
+test("the label of games with a trading pool", () => {
+  assert.deepEqual(CATALOG.filter(hooked).map((g) => g.id), ["pepes-armed"]);
+  const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
+  assert.ok(hooked(g)); assert.equal(ruleShort(g.earn!), "50 per win"); assert.match(g.line, /^Tug of war\. /);
 });

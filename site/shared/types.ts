@@ -1,6 +1,7 @@
 // What GET /api/state answers. The page and the Worker share these types.
 import type { Rule } from "./earn.ts";
 import type { HookRule, Swaps } from "./hook.ts";
+import type { PlayRule } from "./hookplay.ts";
 /** Whole DOITFORIMD that a play to earn game gave to players, and that it may give in its life. pool: its number in the hook, when that pool is open. */
 export interface Pot { given: number; budget: number; pool?: number; swaps?: Swaps }
 
@@ -44,7 +45,7 @@ export interface BoardRow { rank: number; name: string; plays: number; games: nu
 export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number; earners: { wallet: string; tokens: number; rounds: number }[] }
 
 /** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
-export interface Made { earn?: Rule & Partial<Pot>; job: string; hook?: HookRule; kind: "game" | "remix"; name: string; of?: string; added: string; source: string | null; cover: boolean }
+export interface Made { earn?: Rule & Partial<Pot>; job: string; hook?: HookRule; play?: PlayRule; kind: "game" | "remix"; name: string; of?: string; added: string; source: string | null; cover: boolean }
 
 /** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
  *  round short, if anything did. paid: null when an earlier payment took it along. */

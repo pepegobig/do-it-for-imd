@@ -1,22 +1,48 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { findGame, MADE_HOST, remixable } from "../shared/catalog.ts";
+import { findGame, MADE_HOST, ownHost, remixable } from "../shared/catalog.ts";
 import type { Rule } from "../shared/earn.ts";
 import type { HookRule } from "../shared/hook.ts";
+import { type PlayKind, PLAYS, type PlayRule, SIZES, WIN } from "../shared/hookplay.ts";
 import { count, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Earn, leftOf } from "./earn.tsx";
 import { Extras, extrasFor, type ExtrasForm, extrasOrder } from "./extras.tsx";
 import { GameSwap } from "./gameswap.tsx";
+import { HookPlay } from "./hookplay.tsx";
 import { ORDER_PRICE } from "./games.ts";
-import { IDEAS } from "./ideas.ts";
+import { IDEAS, WORLDS } from "./ideas.ts";
 import { LevelOrder, LevelSteps } from "./levels.tsx";
 import { NotFound } from "./main.tsx";
 import { type Kind, PayButtons, savedOrders, usePay } from "./order.tsx";
 import { Frame } from "./play.tsx";
 
 const LOOKS = ["Surprise me", "Pixel art", "Cartoon", "Neon", "Paper cut-out", "Clean and simple"];
+
+/** The plain hook game in practice mode, from the page that the swarm starts with (../../games/hook-games). */
+const Preview = ({ kind, size }: { kind: PlayKind; size: number }) => <iframe key={kind} title={`Try ${PLAYS[kind].name}`} src={`${ownHost("hook-games")}/g/hook-games/?kind=${kind}&size=${size}`} loading="lazy" sandbox="allow-scripts allow-same-origin" />;
+
+/** A game that is only a v4 hook: which one, its world, how long a round is, and what a win pays. */
+function HookForm({ rule, set, idea, name, start, setIdea }: { rule: { kind: PlayKind; size: 0 | 1 | 2; win: string }; set: (r: { kind: PlayKind; size: 0 | 1 | 2; win: string }) => void; idea: string; name: string; start: (i: [string, string]) => void; setIdea: (x: string) => void }) {
+  const mine = Object.values(WORLDS).flat().some(([n, i]) => i === idea && n === name); // a start that was not changed goes when the game changes
+  const seconds = PLAYS[rule.kind].most[rule.size];
+  return (
+    <>
+      <fieldset className="plays"><legend>Choose the game</legend>
+        {(Object.keys(PLAYS) as PlayKind[]).map((k) => (
+          <label key={k}><input type="radio" name="play" checked={k === rule.kind} onChange={() => { set({ ...rule, kind: k }); if (mine) start(["", ""]); }} /><b>{PLAYS[k].name}</b><span>{PLAYS[k].what}</span></label>
+        ))}
+      </fieldset>
+      <label>Its world
+        <textarea value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1500} rows={4} placeholder="Where does it play? Who is in it? What happens to the losers?" />
+      </label>
+      <div className="chips starts"><p>No idea yet? Take one of these and change it.</p>{WORLDS[rule.kind].map((w) => <button key={w[0]} type="button" aria-pressed={w[1] === idea} onClick={() => start(w)}>{w[0]}</button>)}</div>
+      <fieldset><legend>One round</legend><div className="chips">{SIZES.map((s, i) => <button key={s} type="button" aria-pressed={i === rule.size} onClick={() => set({ ...rule, size: i as 0 | 1 | 2 })}>{s[0]!.toUpperCase() + s.slice(1)}</button>)}<span className="soft">up to {seconds < 120 ? `${seconds} seconds` : `${seconds / 60} minutes`}</span></div></fieldset>
+      <label className="earn-pays">A win pays<input type="number" inputMode="numeric" min={1} max={WIN.most} value={rule.win} onChange={(e) => set({ ...rule, win: e.target.value })} />$DOITFORIMD to each winner</label>
+    </>
+  );
+}
 
 /** Continues an order that was paid before the page closed. */
 function useResume(resume: () => void) {
@@ -25,14 +51,22 @@ function useResume(resume: () => void) {
 }
 
 export function Make() {
-  const { kind, earn, hook, like } = useSearch({ strict: false }) as { kind?: "level"; earn?: true; hook?: true; like?: string }, level = kind === "level";
+  const { kind, earn, hook, like } = useSearch({ strict: false }) as { kind?: "level" | "hook"; earn?: true; hook?: true; like?: string }, level = kind === "level", pure = kind === "hook", go = useNavigate();
+  const [rule, setRule] = useState<{ kind: PlayKind; size: 0 | 1 | 2; win: string }>({ kind: "tug", size: 0, win: String(WIN.usual) });
   const [idea, setIdea] = useState(() => { const g = like ? findGame(like) : undefined; return g ? `A new game with this idea: ${g.line} ` : ""; }), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [extras, setExtras] = useState(() => extrasFor(undefined, earn, hook));
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
   const mine = savedOrders();
   const start = ([n, i]: [string, string]) => { setIdea(i); setName(n); setError(""); };
   function any() { const others = IDEAS.filter(([n]) => n !== name); start(others[Math.floor(Math.random() * others.length)]!); }
+  const turn = (to?: "hook") => { setError(""); setIdea(""); setName(""); void go({ to: "/make", search: to ? { kind: to } : {}, replace: true, resetScroll: false }); };
   function order(how: typeof pay) {
+    if (pure) {
+      const win = Number(rule.win || NaN);
+      if (idea.trim().length < 10) return setError("Tell us where the game plays and who is in it.");
+      if (!(Number.isInteger(win) && win >= 1 && win <= WIN.most)) return setError(`A win pays a whole number from 1 to ${WIN.most}.`);
+      return void how("game", name.trim() || PLAYS[rule.kind].name, { idea, name, look, play: { ...rule, win } });
+    }
     if (idea.trim().length < 20) return setError("Tell us a bit more about the game: what the player does, and how a round ends.");
     const { problem, ...ticked } = extrasOrder(extras);
     if (problem) return setError(problem);
@@ -48,21 +82,29 @@ export function Make() {
         <div className="order">
           <div className="sheet">
             {level ? <LevelOrder orders={orders} /> : <>
+            <fieldset className="switch"><legend className="sr">What do you make?</legend>
+              <label><input type="radio" name="what" checked={!pure} onChange={() => turn()} /><b>Any game</b><span>Your own idea, with levels</span></label>
+              <label><input type="radio" name="what" checked={pure} onChange={() => turn("hook")} /><b>A v4 hook game</b><span>Swaps are the moves</span></label>
+            </fieldset>
+            {pure ? <HookForm rule={rule} set={(x) => { setRule(x); setError(""); }} idea={idea} name={name} start={start} setIdea={(x) => { setIdea(x); setError(""); }} /> : <>
             <label>Your idea
               <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6} placeholder="What does the player do? How does a round end? What is different in each level?" />
             </label>
             <div className="chips starts"><p>No idea yet? Take one of these and change it.</p><button type="button" className="any" onClick={any}>Pick one for me</button>{IDEAS.map((i) => <button key={i[0]} type="button" aria-pressed={i[1] === idea} onClick={() => start(i)}>{i[0]}</button>)}</div>
+            </>}
             <label><span>Name <small>(optional)</small></span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
             <fieldset><legend>Look</legend><div className="chips">{LOOKS.map((l) => <button key={l} type="button" aria-pressed={l === look} onClick={() => setLook(l)}>{l}</button>)}</div></fieldset>
-            <Extras value={extras} set={(e) => { setExtras(e); setError(""); }} />
+            {!pure && <Extras value={extras} set={(e) => { setExtras(e); setError(""); }} />}
             <PayButtons step={step} error={error} label="Make it" onFree={() => order(free)} onPay={() => order(pay)} />
             </>}
           </div>
           <ol className="steps">
             {level ? <LevelSteps /> : <>
+              {pure && <li className="try"><h3>Try it</h3><Preview kind={rule.kind} size={rule.size} /><p>This is the plain version with computer players. The swarm gives it your world.</p></li>}
               <li><h3>One agent builds it</h3><p>A second agent plays and reviews it. You get a page to watch the progress. Usually it takes 45 minutes to 2 hours.</p></li>
               <li><h3>It joins the arcade</h3><p>Your game gets its own link and shows up in the list of games by itself.</p></li>
-              {extras.hook ? <li><h3>We open its pool</h3><p>Your game gets its own pool in our audited contract on Ethereum. You need no coins and no wallet for that.</p></li>
+              {pure ? <li><h3>Free for players</h3><p>Every move is free. The donations make one real swap for all free moves together, in the pool of your game. Winners who play for free get $DOITFORIMD.</p></li>
+                : extras.hook ? <li><h3>We open its pool</h3><p>Your game gets its own pool in our audited contract on Ethereum. You need no coins and no wallet for that.</p></li>
                 : <li><h3>Others keep it growing</h3><p>Its levels are made so that the swarm can add more. We open the best games for level orders.</p></li>}
               <li><h3>Good to know</h3><p>Your idea and the game are public and open source. If you pay {ORDER_PRICE} IMD yourself, it goes straight to IMD, and IMD does not refund a build that fails.</p></li>
             </>}
@@ -92,18 +134,18 @@ export function Remix() {
   const saved = savedOrders().find((o) => o.job === of), made = /^[0-9a-f-]{36}$/.test(of);
   const [idea, setIdea] = useState(""), [name, setName] = useState(""), [chosen, setExtras] = useState<ExtrasForm | null>(null);
   // A game that pays or has swaps keeps them in the remix, until the visitor changes that.
-  const was = extrasFor(game), extras = chosen ?? (ticked ? { ...was, earn: true } : was), adds = (extras.earn && !was.earn) || (extras.hook && !was.hook); // adding one of them is a change too
+  const was = extrasFor(game), extras = chosen ?? (ticked ? { ...was, earn: true } : was), adds = !game?.play && ((extras.earn && !was.earn) || (extras.hook && !was.hook)); // adding one of them is a change too
   const { pay, free, resume, step, error, setError } = usePay();
   useResume(resume);
   if (game ? !remixable(game) : !made) return <NotFound />;
   const title = game?.name ?? saved?.title ?? "this game";
   function order(how: typeof pay) {
     if (idea.trim().length < 15 && (idea.trim() || !adds)) return setError("Tell us what should change in the game.");
-    const { problem, ...on } = extrasOrder(extras);
+    const { problem, ...on } = game?.play ? { problem: undefined } : extrasOrder(extras); // the arcade keeps the rules of a pure hook game
     if (problem) return setError(problem);
     void how("remix", name.trim() || `${title} remix`, { of, idea: idea.trim(), name, ...on });
   }
-  const box = <Extras value={extras} set={(e) => { setExtras(e); setError(""); }} />;
+  const box = !game?.play && <Extras value={extras} set={(e) => { setExtras(e); setError(""); }} />;
   return (
     <>
       <header className="intro"><h1>{ticked ? `Make ${title} play to earn` : `Remix ${title}`}</h1><p>{ticked ? "Choose how players earn. You can change more in the game too." : "Say what should change."} The swarm takes the public code of the game, builds your version and names the original.</p></header>
@@ -128,7 +170,7 @@ export function Remix() {
   );
 }
 
-interface Job { kind: Kind; state: string; minutes: number; playable: boolean; earn?: Rule | null; hook?: HookRule | null; remix: boolean; steps: { step: string; state: string; seat: string | null }[]; problem?: string }
+interface Job { kind: Kind; state: string; minutes: number; playable: boolean; earn?: Rule | null; hook?: HookRule | null; play?: PlayRule | null; remix: boolean; steps: { step: string; state: string; seat: string | null }[]; problem?: string }
 const STEP: Record<string, string> = {
   "build website": "Building the game", "design critic": "Playing and reviewing it", "refine project": "Building the level", "adversarial review": "Checking it",
   "site content check": "Checking what it serves", host: "Publishing the game",
@@ -153,7 +195,7 @@ export function Made() {
   if (data.playable) return (
     <div className="player">
       <h1 className="sr">{title}</h1>
-      <div className="stage"><Frame url={`${MADE_HOST}/made/${job}/`} title={title} kind="made" />{data.earn && <Earn key={job} job={job} rule={{ ...data.earn, ...pot }} host={MADE_HOST} swaps={!!pot?.pool} />}{data.earn && data.hook && <GameSwap id={job} host={MADE_HOST} pool={pot?.pool} hook={data.hook} swaps={pot?.swaps} pot={leftOf(pot ?? {})} />}</div>
+      <div className="stage"><Frame url={`${MADE_HOST}/made/${job}/`} title={title} kind="made" />{data.play ? <HookPlay key={job} job={job} rule={data.play} host={MADE_HOST} pot={leftOf(pot ?? {})} /> : data.earn && <Earn key={job} job={job} rule={{ ...data.earn, ...pot }} host={MADE_HOST} swaps={!!pot?.pool} />}{(data.hook || data.play) && <GameSwap id={job} host={MADE_HOST} pool={pot?.pool} hook={data.hook ?? undefined} swaps={pot?.swaps} pot={leftOf(pot ?? {})} moves={!!data.play} />}</div>
       <p className="made-bar">
         <Link to="/">Do It For IMD</Link><span>New from the swarm. Nobody has reviewed this game yet.</span>
         {data.remix ? <Link to="/remix/$game" params={{ game: job }}>Remix it</Link> : <Link to="/make">Make your own</Link>}

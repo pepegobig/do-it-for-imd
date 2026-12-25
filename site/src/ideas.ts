@@ -1,3 +1,5 @@
+import type { PlayKind } from "../shared/hookplay.ts";
+
 // Starts for visitors who do not know what to build. Each one says what the player does, how a round ends, and what a level changes.
 export const IDEAS: [string, string][] = [
   ["Penguin Post", "A penguin delivers letters across melting ice. Each hop cracks a tile, so you must plan the route before the ice is gone. A level is a map of ice, letters and houses."],
@@ -15,3 +17,12 @@ export const IDEAS: [string, string][] = [
   ["Kite Storm", "Fly a kite through a storm. Ride the gusts, collect the stars and stay away from the lightning. A level sets the wind, the clouds and how long the storm lasts."],
   ["Ghost Ships", "You guard a lighthouse. Turn the beam and sink the ghost ships before they reach the rocks. A level sets the waves of ships and how fast they come."],
 ];
+
+/** Worlds for the games that are only a v4 hook (shared/hookplay.ts). */
+export const WORLDS: Record<PlayKind, [string, string][]> = {
+  tug: [["Cats vs Dogs", "Cats pull on the left and dogs pull on the right, over a muddy puddle in a garden. The losers fall in."], ["Sun vs Moon", "The sun and the moon pull on the sky. Day and night move over a small sleeping town."], ["Pirates vs Mermaids", "Two crews fight for a treasure chest on a rope between a ship and a reef."]],
+  boss: [["Sleepy Volcano", "A grumpy volcano woke up too early. Villagers throw snowballs into its two craters to put it back to sleep."], ["Broccoli King", "A giant broccoli rules the kitchen. Forks and spoons fight it, and it hides behind two pot lids."], ["Robot Kraken", "A rusty robot kraken holds the harbour. Fishermen throw water balloons at its open side."]],
+  fires: [["Last Lighthouse", "Two lighthouses guard a bay on a stormy night. Feed both lamps with oil until the ships are home."], ["Campfire Bears", "Two bear families share a cold valley. Keep both campfires burning until the sun comes up."], ["Rocket Engines", "A small rocket has two engines and needs both to reach the moon. Shovel coal into each of them."]],
+  boat: [["Wobbly Ark", "All animals stand on one small ark. They run to the left and to the right to balance it in the storm."], ["Penguin Raft", "Penguins ride an ice floe home. Big waves tip it, and nobody wants to get wet."], ["Cake Delivery", "A waiter on a unicycle carries a very tall cake through a windy street."]],
+  last: [["King of the Couch", "A family fights for the best place on the couch before the film starts. Everybody throws the last one off."], ["Hot Throne", "Frogs jump on a golden lily pad in the middle of a pond. Only one fits on it."], ["Dragon Egg", "Little dragons steal a warm egg from each other. Who holds it when it hatches gets a friend."]],
+};

@@ -6,7 +6,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { GOLDEN_MS, type HookRule, stateFor, type Swaps } from "../shared/hook.ts";
 import { gamePool, HOOK_FEE, percent, TOKEN } from "../shared/token.ts";
 import { WalletError } from "../shared/x402.ts";
-import { useArcade } from "./arcade.tsx";
+import { pressEnded, pressId, useArcade } from "./arcade.tsx";
+import { needMore } from "./more.tsx";
 import { gameFrame } from "./earn.tsx";
 import { nice, units } from "./hooksign.tsx";
 
@@ -18,8 +19,9 @@ function turnGolden(id: string) {
 }
 const NONE: Swaps = { n: 0, last: [] };
 
-/** `pool` is the game's number in the hook. Without one, its pool is not open yet. `pot`: what the game may still give to players. */
-export function GameSwap({ id, host, pool, hook, swaps = NONE, pot }: { id: string; host: string; pool?: number; hook?: HookRule; swaps?: Swaps; pot: number }) {
+/** `pool` is the game's number in the hook. Without one, its pool is not open yet. `pot`: what the game may still give to players. `moves`: in this
+ *  game each swap is a move, and free moves have buttons of their own. */
+export function GameSwap({ id, host, pool, hook, swaps = NONE, pot, moves = false }: { id: string; host: string; pool?: number; hook?: HookRule; swaps?: Swaps; pot: number; moves?: boolean }) {
   const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, origin = new URL(host).origin, key = gamePool(pool);
   const [open, setOpen] = useState(false), [sell, setSell] = useState(false), [amount, setAmount] = useState("1"), [busy, setBusy] = useState(false);
   const [note, setNote] = useState(""), [real, setReal] = useState<bigint | null>(null);
@@ -73,16 +75,31 @@ export function GameSwap({ id, host, pool, hook, swaps = NONE, pot }: { id: stri
       turnGolden(id); setReal(null); setNote(""); close();
     } catch (x) { setNote(x instanceof WalletError ? `${x.message[0]!.toUpperCase()}${x.message.slice(1)}` : "That did not work. Look in your wallet before you try again."); } finally { setBusy(false); void client.invalidateQueries({ queryKey: ["state"] }); }
   }
+  /** No wallet needed: the donations swap in the pool of this game. What comes back stays in the pot. */
+  async function free() {
+    if (busy) return;
+    setBusy(true); setNote("The pot swaps for you. Ethereum needs up to a minute.");
+    try {
+      const press = pressId(`game ${id} ${sell}`), r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ back: sell, id: press, game: id }) });
+      const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; sure?: boolean };
+      pressEnded(press, r.status, out.sure);
+      if (r.status === 402) needMore(out.coin ?? from);
+      if (!r.ok || !out.hash) { const why = out.problem ?? "That did not work. Please try again."; return setNote(why[0]!.toUpperCase() + why.slice(1)); }
+      gameFrame()?.postMessage({ arcade: "swapped", text: "the pot swapped for you" }, origin);
+      turnGolden(id); setNote(""); close(); void client.invalidateQueries({ queryKey: ["state"] });
+    } catch { setNote("The connection broke. Press again: a swap that went through is found first."); } finally { setBusy(false); }
+  }
   if (!open) return null;
   return (
     <div className="earn-ask">
       <form role="dialog" aria-labelledby="swap-title" onSubmit={(e) => void press(e)} noValidate>
         <h2 id="swap-title">Swap in this game</h2>
-        <p>A real swap on Ethereum, with your own coins.</p>
-        <label>You give, in {from}<input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} autoFocus /></label>
+        <p>{moves ? "A real swap on Ethereum with your own coins. It is one move in the game: a buy goes left, a sell goes right." : "A real swap on Ethereum. The donations can make it for you, or you swap your own coins."}</p>
+        {!moves && <button type="button" className="button gold" onClick={() => void free()} disabled={busy}>{busy ? "One moment" : "Swap for free"}</button>}
+        <label>{moves ? "You give" : "Your own coins: you give"}, in {from}<input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} autoFocus /></label>
         <p>You get {about === null ? to : <><b>about {nice(about)}</b> {to}</>} <button type="button" className="linkish" onClick={() => turn(!sell)} disabled={busy}>Turn around</button></p>
         {note && <p className="error" role="status">{note}</p>}
-        <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : "Swap"}</button><button type="button" className="button plain" onClick={close}>Back to the game</button></div>
+        <div><button type="submit" className={moves ? "button" : "button dark"} disabled={busy}>{busy ? "One moment" : moves ? "Swap" : "Swap my own"}</button><button type="button" className="button plain" onClick={close}>Back to the game</button></div>
         <p className="soft">{percent(HOOK_FEE.pot)} of your swap fills the prize pot of this game, and {percent(HOOK_FEE.donation)} lets other people play for free. The pool takes its usual 1.25%. A swap wins nothing: the prizes are for playing.</p>
       </form>
     </div>

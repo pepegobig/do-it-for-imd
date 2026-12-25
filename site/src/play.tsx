@@ -2,12 +2,13 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Add, type FreeKind, frameUrl, type Game, nextGame, openAdds, remixable } from "../shared/catalog.ts";
+import { type Add, type FreeKind, frameUrl, type Game, hooked, nextGame, openAdds, remixable } from "../shared/catalog.ts";
 import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
 import { Earn, leftOf } from "./earn.tsx";
 import { GameSwap } from "./gameswap.tsx";
+import { HookPlay } from "./hookplay.tsx";
 import { lendWallet } from "./bridge.ts";
 import { needMore } from "./more.tsx";
 import { NotFound } from "./main.tsx";
@@ -153,8 +154,8 @@ export function Play() {
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
         {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
-        {game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
-        {game.earn && (game.pool || game.hook) && <GameSwap key={`swap ${game.id}`} id={game.id} host={frameUrl(game)} pool={game.pool} hook={game.hook} swaps={game.swaps} pot={leftOf(game.earn)} />}
+        {game.play && game.earn ? <HookPlay key={game.id} job={game.job!} rule={game.play} host={frameUrl(game)} pot={leftOf(game.earn)} /> : game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
+        {game.earn && hooked(game) && <GameSwap key={`swap ${game.id}`} id={game.id} host={frameUrl(game)} pool={game.pool} hook={game.hook} swaps={game.swaps} pot={leftOf(game.earn)} moves={!!game.play} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}

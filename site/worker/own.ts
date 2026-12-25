@@ -9,8 +9,8 @@ import { framePolicy, upstreamUrl } from "./lib.ts";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 /** Games in ../../games. They need nothing but their own files. */
-const HERE = ["pepes-armed"];
-const ALONE = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+const HERE = ["pepes-armed", "hook-games"]; // hook-games: the page that every pure hook game starts from. /make shows it in practice mode
+const ALONE = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 
 export default {
   async fetch(request, env) {

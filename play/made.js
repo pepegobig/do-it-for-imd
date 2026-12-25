@@ -7,7 +7,7 @@ import { badPath, FRAMES, GAME_SWAP, PLAY_TO_EARN, SITE, text } from "./shared.j
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, LABEL = /^[a-z0-9-]{1,63}$/;
 const MADE = /^Do It For IMD (?:game|remix) order\n/;
-const EARN = /^Play to earn: \d/m, HOOK = /^Hook: [a-z]/m; // written by the arcade's Worker (../site/shared/earn.ts, hook.ts). A visitor's text has no line breaks
+const EARN = /^Play to earn: \d/m, HOOK = /^Hook(?: game)?: [a-z]/m; // written by the arcade's Worker (../site/shared/earn.ts, hook.ts, hookplay.ts). A visitor's text has no line breaks
 const POLICY = `sandbox allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock; default-src 'self'; ` +
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
   `media-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; ` +

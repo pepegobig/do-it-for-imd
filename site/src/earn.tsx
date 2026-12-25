@@ -1,7 +1,7 @@
 // The bar over a game that pays. The game only says "start", "coin", "task" and "end" (PLAY_TO_EARN in ../../play/shared.js). The Worker
 // counts again, within shared/earn.ts, and pays. The box in the order form is in extras.tsx.
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { BUDGET, DAY_MOST, LEAST_SENT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
 import type { Earned } from "../shared/types.ts";
 import { count, useArcade } from "./arcade.tsx";
@@ -12,7 +12,7 @@ const n = (v: number) => v.toLocaleString("en-US");
 const KEY = "imd-earn-address";
 export const known = () => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 /** The answer, or the reason why the site said no. Throws when no answer came. */
-async function post<T>(path: string, body: unknown): Promise<T | { problem: string }> {
+export async function post<T>(path: string, body: unknown): Promise<T | { problem: string }> {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (r.status >= 500) throw new Error(String(r.status));
   return r.json();
@@ -24,11 +24,42 @@ interface Round { id: Promise<string | null>; name: string | null; coins: number
 export const leftOf = (r: { given?: number; budget?: number }) => Math.max(0, (r.budget ?? BUDGET) - (r.given ?? 0));
 export const gameFrame = () => document.querySelector<HTMLIFrameElement>(".stage iframe")?.contentWindow ?? null;
 
+/** The question for an address, over a game. `go` starts with it, and gives back what is wrong, if anything. */
+export function AddressAsk({ title, text, small, yes, go, skip }: { title: string; text: ReactNode; small: ReactNode; yes: string; go: (address: string) => Promise<string | null>; skip: () => void }) {
+  const [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  async function join(e: FormEvent) {
+    e.preventDefault();
+    const to = address.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(to)) return setError("An Ethereum address starts with 0x and has 40 more characters.");
+    setBusy(true); setError("");
+    const problem = await go(to).catch(() => "The site did not answer. Please try again.");
+    if (problem) { setBusy(false); return setError(problem); }
+    try { localStorage.setItem(KEY, to); } catch { /* private window */ }
+    gameFrame()?.focus();
+  }
+  async function fromWallet() {
+    try { const [a] = await ask<string[]>("eth_requestAccounts"); if (a) { setAddress(a); setError(""); } } catch (e) { setError(e instanceof Error ? e.message : "Your wallet did not answer."); }
+  }
+  return (
+    <div className="earn-ask">
+      <form role="dialog" aria-labelledby="earn-title" onSubmit={(e) => void join(e)} noValidate>
+        <h2 id="earn-title">{title}</h2>
+        <p>{text}</p>
+        <label>Your Ethereum address<input value={address} onChange={(e) => { setAddress(e.target.value); setError(""); }} placeholder="0x…" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={60} autoFocus /></label>
+        {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Load my wallet address</button>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : yes}</button><button type="button" className="button plain" onClick={() => { skip(); gameFrame()?.focus(); }}>Just play</button></div>
+        <p className="soft">{small}</p>
+      </form>
+    </div>
+  );
+}
+
 /** Asks for an address, counts what the game reports, and has the tokens sent when a round ends. `restarts` changes when the
  *  visitor restarts the game. `host` is the game's own address: only messages from there count, and only that page hears the pot. */
 export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: string; rule: Rule & { given?: number; budget?: number }; host: string; restarts?: number; swaps?: boolean }) {
   const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = leftOf(rule);
-  const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known);
   const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null);
   const round = useRef<Round | null>(null), turn = useRef(0);
 
@@ -96,21 +127,13 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
   useEffect(() => { void now.current.finish(); }, [restarts]);
 
   const back = () => gameFrame()?.focus();
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    const to = address.trim();
-    if (!/^0x[0-9a-fA-F]{40}$/.test(to)) return setError("An Ethereum address starts with 0x and has 40 more characters.");
-    setBusy(true); setError(""); setEnd(null);
-    try {
-      const out = await post<{ round: string }>("/api/earn/start", { job, address: to });
-      if ("problem" in out) return setError(out.problem);
-      try { localStorage.setItem(KEY, to); } catch { /* private window */ }
-      setAddress(to); setGot({ coins: 0, tasks: 0 }); setMode("on"); back();
-      round.current = { id: Promise.resolve(out.round), name: out.round, coins: 0, tasks: 0 };
-    } catch { setError("The site did not answer. Please try again."); } finally { setBusy(false); }
-  }
-  async function fromWallet() {
-    try { const [a] = await ask<string[]>("eth_requestAccounts"); if (a) { setAddress(a); setError(""); } } catch (e) { setError(e instanceof Error ? e.message : "Your wallet did not answer."); }
+  async function join(to: string): Promise<string | null> {
+    setEnd(null);
+    const out = await post<{ round: string }>("/api/earn/start", { job, address: to });
+    if ("problem" in out) return out.problem;
+    setAddress(to); setGot({ coins: 0, tasks: 0 }); setMode("on");
+    round.current = { id: Promise.resolve(out.round), name: out.round, coins: 0, tasks: 0 };
+    return null;
   }
   const worth = Math.min(ROUND_MOST, got.coins * rule.coin + got.tasks * rule.task), playing = got.coins + got.tasks > 0;
   const counted = [got.coins && count(got.coins, "coin"), got.tasks && count(got.tasks, "task")].filter(Boolean).join(", ");
@@ -122,19 +145,9 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
           : mode === "off" ? "You play just for fun." : `Play to earn: ${ruleText(rule)}.`}</p>
         {mode === "on" && playing ? <button type="button" onClick={() => { void finish(); back(); }}>Send them now</button> : mode !== "ask" && <button type="button" onClick={() => setMode("ask")}>{mode === "on" ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
-      {mode === "ask" && (
-        <div className="earn-ask">
-          <form role="dialog" aria-labelledby="earn-title" onSubmit={(e) => void join(e)} noValidate>
-            <h2 id="earn-title">Play to earn</h2>
-            <p>You get {ruleText(rule)}. When your round ends, they go to your Ethereum address.</p>
-            <label>Your Ethereum address<input value={address} onChange={(e) => { setAddress(e.target.value); setError(""); }} placeholder="0x…" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={60} autoFocus /></label>
-            {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Load my wallet address</button>}
-            {error && <p className="error" role="alert">{error}</p>}
-            <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : "Play and earn"}</button><button type="button" className="button plain" onClick={() => { setMode("off"); round.current = null; back(); }}>Just play</button></div>
-            <p className="soft">Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(pot)} left to give.</p>
-          </form>
-        </div>
-      )}
+      {mode === "ask" && <AddressAsk title="Play to earn" yes="Play and earn" text={<>You get {ruleText(rule)}. When your round ends, they go to your Ethereum address.</>}
+        small={<>Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(pot)} left to give.</>}
+        go={join} skip={() => { setMode("off"); round.current = null; }} />}
     </>
   );
 }

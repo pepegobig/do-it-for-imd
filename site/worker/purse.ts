@@ -120,13 +120,14 @@ export async function openPool(key: string, n: number, sent: Sent): Promise<"ope
 
 export interface Pot { imdusd: string; token: string; eth: string } // units of 10^-18 as text
 export interface FreeSwap { hash: string; sure: boolean; paid: string; got: string | null; back: boolean } // not sure: Ethereum still works on it
-/** One swap of 1 imdUSD, or of as many DOITFORIMD as 1 imdUSD buys, from the pot into the pot. */
-export async function freeSwap(key: string, back: boolean, sent?: Sent, meter?: Meter): Promise<FreeSwap> {
-  const pool = poolOf(TOKEN), me = privateKeyToAccount(key as Hex).address, [input, output] = back ? [TOKEN, IMDUSD] : [IMDUSD, TOKEN];
+/** One swap from the pot into the pot, in the token's own pool or in the pool of a game (its number in the hook): `usd` of imdUSD, or as many
+ *  DOITFORIMD as that buys. */
+export async function freeSwap(key: string, back: boolean, sent?: Sent, meter?: Meter, game?: number | null, usd = ONE): Promise<FreeSwap> {
+  const pool = gamePool(game) ?? poolOf(TOKEN), me = privateKeyToAccount(key as Hex).address, [input, output] = back ? [TOKEN, IMDUSD] : [IMDUSD, TOKEN];
   const usdFirst = pool.currency0.toLowerCase() === IMDUSD.toLowerCase(), zeroForOne = back !== usdFirst;
   let hash: Hex, amount: bigint;
   try {
-    amount = back ? quoteAnswer(await call(QUOTER, quoteCall(pool, usdFirst, ONE))) : ONE;
+    amount = back ? quoteAnswer(await call(QUOTER, quoteCall(pool, usdFirst, usd))) : usd;
     if (BigInt(await call(input, balanceCall(me))) < amount) throw new OrderError(BUSY, "the pot holds too little", 503);
     await grantRouter(key, input as Hex, amount, back ? 20_000_000n * ONE : 200n * ONE, meter);
     const least = (quoteAnswer(await call(QUOTER, quoteCall(pool, zeroForOne, amount))) * 97n) / 100n;

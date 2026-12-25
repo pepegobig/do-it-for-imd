@@ -4,6 +4,7 @@ import { CODE } from "./code.ts";
 import { BUILT } from "./dates.ts";
 import { OWN_RULES, ruleText } from "./earn.ts";
 import type { HookRule, Swaps } from "./hook.ts";
+import { PLAYS, type PlayRule } from "./hookplay.ts";
 import type { Made, Season, State } from "./types.ts";
 
 export interface Game {
@@ -26,6 +27,7 @@ export interface Game {
   added?: string; // YYYY-MM-DD, when the swarm first published it. Unknown for a few
   job?: string; // made: the IMD order that built it
   hook?: HookRule; // made: what a swap does in it
+  play?: PlayRule; // made: the game is only a v4 hook (hookplay.ts), and the arcade runs its rules
   pool?: number; // its number in the arcade's hook (../../hook), when its pool is open
   swaps?: Swaps;
   earn?: Made["earn"]; // made, and the owner's own: play to earn
@@ -145,13 +147,15 @@ export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */
 export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
-    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : "A player's idea, built by the IMD swarm.",
-    controls: "Follow the keys shown in the game.", money: m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}),
+    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.play ? `${PLAYS[m.play.kind].name}. ${PLAYS[m.play.kind].what}` : m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : "A player's idea, built by the IMD swarm.",
+    controls: m.play ? "Two buttons, or the left and right arrow keys." : "Follow the keys shown in the game.", money: m.play ? `Free to play, because the donations make the swaps. A win pays ${m.play.win} $DOITFORIMD, while the pot lasts.` : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.play ? { play: m.play, earn: { coin: 0, task: m.play.win, says: `${m.play.win} $DOITFORIMD for a win`, short: `${m.play.win} per win` } } : m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}),
   }));
   const all = [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];
   return all.map((g) => { const p = pots[g.id]; return g.earn && p ? { ...g, earn: { ...g.earn, given: p.given, budget: p.budget }, ...(p.pool ? { pool: p.pool } : {}), ...(p.swaps ? { swaps: p.swaps } : {}) } : g; });
 }
+/** Games with a trading pool of their own (the owner, 2026-12-25: they have a label like play to earn games). */
+export const hooked = (g: Game) => !!(g.pool || g.hook || g.play);
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). */
 export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || g.kind === "made" || !!g.code;
 /** Games where earning makes no sense, so their picture has no "Remix, make play to earn" (the owner, 2026-12-25: leave out what does not fit). */

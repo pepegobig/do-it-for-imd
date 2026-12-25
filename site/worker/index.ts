@@ -6,11 +6,13 @@ import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp } from
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
+import { look, type Mover, owed, play, pulled, setUpPlay, type Winner } from "./play.ts";
 import { readSeason } from "./season.ts";
 import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, openPool, outcome, type Pending, playerAddress, sendPrize, type Sent, swapOf } from "./purse.ts";
 import { readBooked, readToken, type TokenNumbers } from "./token.ts";
 import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
+import { type Live, type PlayRule, type Round, type Side, until } from "../shared/hookplay.ts";
 import { gamePool } from "../shared/token.ts";
 import { idOf } from "../shared/uniswap.ts";
 import { PRICE } from "../shared/x402.ts";
@@ -20,6 +22,9 @@ import { jobView, madeGame, openOrder, OrderError, orderStatus, own, payOrder } 
 
 interface Env { ARCADE: DurableObjectNamespace<Arcade>; ASSETS: Fetcher; FREE_WALLET: string; FREE_KEY?: string }
 
+const FREE_PLAYERS = "free players"; // the name of the swaps that the donations make for many moves
+/** A visitor without an address, by the first signs of the day's hash. */
+const nameOf = (visitor: string) => `player ${visitor.slice(0, 3)}${visitor.split("-")[1] ?? ""}`;
 const HERE_MS = 100_000; // a visitor who has not pinged for this long is gone (the page pings every 45 s)
 const REFRESH_MS = 90_000;
 const COUNT_MS = 10 * 60_000; // how often new Swarm Derby turns are counted
@@ -31,7 +36,7 @@ const MAX_VISITORS = 20_000;
 const HOUR = 3_600_000;
 /** What one visitor may do, and in what time. IMD takes 30 quotes a minute from the whole site, so nobody may use them all. Each reported
  *  swap is read from Ethereum. The other two keep the leaderboard clean. What the donations pay for has its own protection: A_DAY and tooFast in pool.ts. */
-const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], round: [40, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
+const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], watch: [40, 60_000], round: [40, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
 const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after this time
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
@@ -48,7 +53,8 @@ export class Arcade extends DurableObject<Env> {
   // Who is here is stored too: Cloudflare drops this object's memory after some seconds without a request.
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    setUp(ctx.storage.sql);
+    setUp(ctx.storage.sql); setUpPlay(ctx.storage.sql);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     for (const table of [
       "plays (game TEXT PRIMARY KEY, n INTEGER NOT NULL)",
       "tabs (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, game TEXT, since INTEGER NOT NULL, counted INTEGER NOT NULL)",
@@ -247,10 +253,92 @@ export class Arcade extends DurableObject<Env> {
       if (out !== "open") break;
     }
   }
+  /** A swap in a game's pool. who: a short name. */
+  private noteGame(hash: string, n: number, who: string, buy: boolean, at: number) { this.ctx.storage.sql.exec("INSERT INTO swappers VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", hash.toLowerCase(), n, who, buy ? 1 : 0, at); }
+
+  // ── games that are only a v4 hook: play.ts has their table ──
+  private store = () => ({ sql: this.ctx.storage.sql, kv: this.ctx.storage.kv });
+  private playOf = (job: string): PlayRule | null => { const row = this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made WHERE job = ?", job).toArray()[0]; return (row && (JSON.parse(row.game) as Made).play) ?? null; };
+  private plays = () => this.madeGames().flatMap((g) => (g.play ? [{ job: g.job, rule: g.play }] : []));
+  /** Lets the clock of a game run until now, and ends its round when it is over. */
+  private clock(job: string, rule: PlayRule, now: number): Live {
+    const { live, winners, changed } = look(this.store(), job, rule, now);
+    if (changed) { this.award(job, rule, winners); this.tell(job, live); }
+    return live;
+  }
+  private tell(job: string, live: Live) {
+    const text = JSON.stringify(live);
+    for (const socket of this.ctx.getWebSockets(job)) try { socket.send(text); } catch { /* it has just closed */ }
+  }
+  /** Wakes this object when a round ends by itself. */
+  private async plan(rule: PlayRule, round: Round) {
+    const end = until(rule, round), set = await this.ctx.storage.getAlarm();
+    if (end !== null && (set === null || set > end || set < Date.now())) await this.ctx.storage.setAlarm(end);
+  }
+  async alarm() {
+    for (const { job, rule } of this.plays()) await this.plan(rule, this.clock(job, rule, Date.now()).round);
+  }
+  /** Notes the prizes of a round. They wait like the tokens of a play to earn game, and payLate() sends them. */
+  private award(job: string, rule: PlayRule, winners: Winner[]) {
+    const sql = this.ctx.storage.sql;
+    for (const { visitor: seat, address } of winners) {
+      const visitor = seat.split("-")[0]!;
+      const amount = Math.min(rule.win, this.budget(job) - this.given(job), DAY_MOST - this.today(job, visitor, address));
+      if (amount <= 0) continue;
+      sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task, amount, payout) VALUES (?, ?, ?, ?, ?, 0, ?, ?, '')", crypto.randomUUID().replaceAll("-", ""), job, visitor, address, Date.now(), rule.win, amount);
+      sql.exec("INSERT INTO given VALUES (?, ?) ON CONFLICT(job) DO UPDATE SET tokens = tokens + excluded.tokens", job, amount);
+    }
+    if (winners.length) log("won", { job, winners: winners.length });
+  }
+  private async step(job: string, rule: PlayRule, who: Mover, side: Side): Promise<{ live: Live; no: number } | Refusal> {
+    const now = Date.now();
+    this.clock(job, rule, now);
+    const out = play(this.store(), job, rule, who, side, now);
+    if ("problem" in out) return out;
+    this.award(job, rule, out.winners); this.tell(job, out.live);
+    await this.plan(rule, out.live.round);
+    this.ctx.waitUntil(this.owe(job, rule));
+    return { live: out.live, no: out.no };
+  }
+  /** One free move. It counts at once, and the donations make the swap for it later (owe). */
+  async move(visitor: string, player: string | null, job: string, side: Side, address: string | null): Promise<{ live: Live; no: number } | Refusal> {
+    // Up to four people behind one internet address play side by side. For the daily limit of the prizes they stay one visitor (award).
+    const rule = this.playOf(job), seat = `${visitor}-${parseInt(player?.[0] ?? "0", 16) % 4}`;
+    return rule ? this.step(job, rule, { visitor: seat, who: address ? shortAddress(address) : nameOf(seat), address, real: false }, side) : { problem: "This game has no moves.", status: 404 };
+  }
+  /** The donations make one real swap in the game's pool for all free moves since the last one, at most every three minutes. The game never waits for it. */
+  private async owe(job: string, rule: PlayRule) {
+    const key = this.env.FREE_KEY, pool = this.numberOf(job), due = owed(this.store(), job, rule, Date.now());
+    if (!key || !pool?.open || !due) return;
+    pulled(this.store(), job, rule, Date.now(), null); // one try at a time
+    const id = `moves ${job} ${Date.now()}`, moves = due.left + due.right, usd = (10n ** 17n) * BigInt(Math.min(10, moves)); // 0.1 imdUSD for each move, up to 1
+    try {
+      const done = await this.alone("moves", key, async (sent) => {
+        const chosen = await this.choose(due.right > due.left ? ["sell", "buy"] : ["buy", "sell"], id, `game ${job}`);
+        return "problem" in chosen ? chosen : freeSwap(key, chosen.what === "sell", sent, undefined, pool.n, usd).catch((e) => { this.unspend(id); throw e; });
+      }, (o) => "problem" in o || o.sure);
+      if (!done || "problem" in done) return;
+      pulled(this.store(), job, rule, Date.now(), due);
+      if (done.sure) { this.noteSwap(done.hash, dayOf(Date.now())); this.noteGame(done.hash, pool.n, FREE_PLAYERS, !done.back, Date.now()); }
+      log("moves_swapped", { job, moves, hash: done.hash, sure: done.sure });
+    } catch (e) { log("moves_failed", { job, error: String(e instanceof OrderError ? e.detail ?? e.problem : e).slice(0, 400) }); }
+  }
+  /** A page that watches a hook game. It only listens: moves come through the API. */
+  override fetch(request: Request): Response {
+    const job = new URL(request.url).pathname.split("/")[3] ?? "", rule = this.playOf(job);
+    if (!rule || request.headers.get("upgrade") !== "websocket" || this.ctx.getWebSockets().length >= MAX_VISITORS) return new Response("Not found", { status: 404 });
+    const { 0: page, 1: here } = new WebSocketPair();
+    this.ctx.acceptWebSocket(here, [job]);
+    here.send(JSON.stringify(this.clock(job, rule, Date.now())));
+    return new Response(null, { status: 101, webSocket: page });
+  }
+  override webSocketMessage() { /* a page has nothing to say */ }
+  override webSocketClose(socket: WebSocket) { try { socket.close(); } catch { /* closed already */ } }
+
   /** What each play to earn game gave, what it may give, and its swaps. */
   private pots(made: Made[]): State["pots"] {
     const sql = this.ctx.storage.sql, waiting = sql.exec<{ job: string }>("SELECT job FROM pools ORDER BY n DESC LIMIT 20").toArray().map((r) => r.job); // also a game that finished a moment ago
-    return Object.fromEntries([...new Set([...Object.keys(OWN_RULES), ...made.filter((g) => g.earn).map((g) => g.job), ...waiting])].map((id) => {
+    return Object.fromEntries([...new Set([...Object.keys(OWN_RULES), ...made.filter((g) => g.earn || g.play).map((g) => g.job), ...waiting])].map((id) => {
       const p = this.numberOf(id), pot = { given: this.given(id), budget: this.budget(id) };
       if (!p?.open) return [id, pot];
       const last = sql.exec<{ who: string; buy: number; at: number }>("SELECT who, buy, at FROM swappers WHERE n = ? ORDER BY at DESC LIMIT 12", p.n).toArray().map((s) => ({ ...s, buy: !!s.buy }));
@@ -329,7 +417,13 @@ export class Arcade extends DurableObject<Env> {
   }
   /** Swaps once for a visitor without a wallet. What it brings stays in the pot. When the pot is out of one coin, it swaps the other way,
    *  so the coins go round and the button works until both are used up. */
-  swapForFree(visitor: string, id: string, back: boolean) { return this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter)); }
+  async swapForFree(visitor: string, id: string, back: boolean, game: string | null) {
+    const pool = game ? this.numberOf(game) : null; // in the game's own pool, so 0.75% of it goes to the players of that game
+    if (game && !pool?.open) return { problem: "The pool of this game opens in a few minutes. Please try again then.", status: 409 };
+    const done = await this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter, pool?.n));
+    if (pool && "back" in done && done.sure) this.noteGame(done.hash, pool.n, nameOf(visitor), !done.back, Date.now());
+    return done;
+  }
   /** Hangs one wish for a visitor without a wallet. */
   addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, [kind], (key, _, sent, meter) => freeAdd(key, kind, text, sent, meter)); }
   /** Why the donations cannot pay for an order right now, or null when they can. */
@@ -349,7 +443,7 @@ export class Arcade extends DurableObject<Env> {
     return this.inLine(async () => {
       const was = kv.get<Pending>(slot), end = was && (await outcome(key, { ...was, raw: was.raw ?? null }));
       if (end === "open") return null;
-      if (end) { kv.delete(slot); log(`${slot}_${end}`, { hash: was!.hash }); }
+      if (end) { kv.delete(slot); log(`${slot}_${end}`, { hash: was!.hash }); if (end === "done" && slot === "moves") this.ctx.waitUntil(this.countSwap(was!.hash)); }
       const out = await work((tx) => kv.put(slot, tx)).catch((e) => { kv.delete(slot); throw e; }); // nothing was sent
       if (known(out)) kv.delete(slot);
       return out;
@@ -365,6 +459,7 @@ export class Arcade extends DurableObject<Env> {
       const got = await this.alone("claim", key, (sent) => claimFees(key, this.snapshot()?.token?.per ?? null, sent), (g) => g?.status !== "sent");
       if (got) log(`fees_${got.status}`, got);
     } catch (e) { log("claim_failed", { error: String(e).slice(0, 500) }); }
+    for (const { job, rule } of this.plays()) { this.clock(job, rule, Date.now()); await this.owe(job, rule); }
     await this.openPools(key).catch((e) => log("pool_failed", { error: String(e instanceof OrderError ? e.detail ?? e.problem : e).slice(0, 500) }));
     await this.payLate(key).catch((e) => log("prizes_failed", { error: String(e).slice(0, 500) }));
   }
@@ -376,11 +471,16 @@ export class Arcade extends DurableObject<Env> {
     if (this.total !== null) this.total += added;
   }
   /** Counts a transaction once, and only when Ethereum says that it is a swap in our pool that went through. */
-  async countSwap(hash: string): Promise<State["clicks"]> {
+  async countSwap(hash: string, visitor = ""): Promise<State["clicks"]> {
     const swap = await swapOf(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });
     if (swap) this.noteSwap(hash, dayOf(swap.at));
     const n = swap?.game && this.numbers().find((x) => idOf(gamePool(x)!).toLowerCase() === swap.game!.pool);
-    if (n) this.ctx.storage.sql.exec("INSERT INTO swappers VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", hash.toLowerCase(), n, shortAddress(swap!.who), swap!.game!.buy ? 1 : 0, swap!.at);
+    if (n && !this.ctx.storage.sql.exec("SELECT 1 FROM swappers WHERE hash = ?", hash.toLowerCase()).toArray().length) {
+      const free = swap!.who.toLowerCase() === this.env.FREE_WALLET.toLowerCase(), who = free ? FREE_PLAYERS : shortAddress(swap!.who), { buy } = swap!.game!;
+      this.noteGame(hash, n, who, buy, swap!.at);
+      const game = this.plays().find((g) => this.numberOf(g.job)?.n === n); // a swap with own coins is one move in a hook game
+      if (game && !free) await this.step(game.job, game.rule, { visitor: visitor || swap!.who, who, address: null, real: true }, buy ? "left" : "right");
+    }
     return this.clicks();
   }
 
@@ -443,7 +543,7 @@ export class Arcade extends DurableObject<Env> {
       }),
       ...building.map(async (o) => {
         const j = await jobView(o.job);
-        if (j.hook) this.number(o.job);
+        if (j.hook || j.play) this.number(o.job);
         if (j.playable && j.kind !== "level") {
           const game = await madeGame(o.job, j.kind);
           sql.exec("INSERT INTO made VALUES (?, ?, ?) ON CONFLICT DO NOTHING", o.job, now, JSON.stringify(game));
@@ -573,15 +673,30 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ error: "same_origin_only" }, 403);
     const hash = (await read(request, 200))?.hash;
     if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) return answer({ error: "bad_request" }, 400);
-    return (await arcade.may("swap", await visitorOf(request))) ? answer(await arcade.countSwap(hash)) : answer({ error: "slow_down" }, 429);
+    return (await arcade.may("swap", await visitorOf(request))) ? answer(await arcade.countSwap(hash, await visitorOf(request))) : answer({ error: "slow_down" }, 429);
   }
   if (path === "/api/swap/free" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "free swaps work only on this site." }, 403);
     const body = await read(request, 200), visitor = await visitorOf(request);
     if (typeof body?.back !== "boolean") return answer({ problem: "choose what to swap first." }, 400);
     if (!isId(body.id)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
-    const done = await arcade.swapForFree(visitor, body.id, body.back);
+    const game = body.game ?? null;
+    if (game !== null && !(typeof game === "string" && /^[a-z0-9-]{1,40}$/.test(game))) return answer({ problem: "This game has no pool." }, 400);
+    const done = await arcade.swapForFree(visitor, body.id, body.back, game);
     return "problem" in done ? answer({ problem: done.problem, coin: done.coin }, done.status) : answer(done);
+  }
+  const watch = /^\/api\/live\/([0-9a-f-]{36})$/.exec(path);
+  if (watch && request.headers.get("upgrade") === "websocket") {
+    if (request.headers.get("origin") !== new URL(request.url).origin) return answer({ error: "same_origin_only" }, 403);
+    return (await arcade.may("watch", await visitorOf(request))) ? arcade.fetch(request) : answer({ error: "slow_down" }, 429);
+  }
+  if (path === "/api/move" && request.method === "POST") {
+    if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "Moves count only on this site." }, 403);
+    const body = await read(request, 300);
+    if (typeof body?.game !== "string" || (body.side !== "left" && body.side !== "right")) return answer({ problem: "This is not a move." }, 400);
+    if (body.address && !playerAddress(body.address)) return answer({ problem: "This is not an Ethereum address that can receive tokens. Copy it from your wallet again." }, 422);
+    const done = await arcade.move(await visitorOf(request), await playerOf(body.player), body.game, body.side, playerAddress(body.address));
+    return answer(done, "problem" in done ? done.status : 200);
   }
   if (path === "/api/add/free" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "This works only on this site." }, 403);

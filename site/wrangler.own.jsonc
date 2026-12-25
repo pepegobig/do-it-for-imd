@@ -4,7 +4,7 @@
   "main": "worker/own.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "vars": { "GAMES": "feed-squeek pepes-armed" },
+  "vars": { "GAMES": "feed-squeek pepes-armed hook-games" },
   "assets": { "directory": "../games", "binding": "ASSETS", "run_worker_first": true },
   "observability": { "enabled": true }
 }
