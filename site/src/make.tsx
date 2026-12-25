@@ -57,8 +57,8 @@ function LevelReady() {
 }
 
 export function Make() {
-  const { kind: type = "game", earn: ticked } = useSearch({ strict: false }) as { kind?: "hook" | "level"; earn?: true }, go = useNavigate();
-  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [earns, setEarns] = useState({ ...NO_EARN, on: !!ticked });
+  const { kind: type = "game", earn: ticked, like } = useSearch({ strict: false }) as { kind?: "hook" | "level"; earn?: true; like?: string }, go = useNavigate();
+  const [idea, setIdea] = useState(() => { const g = like ? findGame(like) : undefined; return g ? `A new game with this idea: ${g.line} ` : ""; }), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [earns, setEarns] = useState({ ...NO_EARN, on: !!ticked });
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
   const choose = (kind?: "hook") => { setError(""); void go({ to: "/make", search: kind ? { kind } : {}, replace: true, resetScroll: false }); };
@@ -151,7 +151,7 @@ export function Remix() {
   }
   return (
     <>
-      <header className="intro"><h1>Remix {title}</h1><p>Say what should change. The swarm takes the open-source code, builds your version and keeps the credit for the original.</p></header>
+      <header className="intro"><h1>Remix {title}</h1><p>Say what should change. The swarm takes the public code of the game, builds your version and names the original.</p></header>
       <form className="order" onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="sheet">
           <label><span>What should change? {earns.on && <small>(optional with play to earn)</small>}</span>
@@ -164,8 +164,8 @@ export function Remix() {
         </div>
         <div className="aside">
           {game && <Art game={game} />}
-          <p>The original stays as it is. Your remix is a game of its own, with its own link, and it is open source too.</p>
-          {game && <p className="links"><Link to="/play/$game" params={{ game: game.id }}>Play the original</Link><a href={game.source} target="_blank" rel="noopener">Its source code</a></p>}
+          <p>The original stays as it is. Your remix is a game of its own, with its own link, and its code is public too.</p>
+          {game && <p className="links"><Link to="/play/$game" params={{ game: game.id }}>Play the original</Link><a href={game.code ?? game.source} target="_blank" rel="noopener">Its source code</a></p>}
         </div>
       </form>
     </>

@@ -1,5 +1,6 @@
 // Every game on the site, in the order in which Next game goes through them. All of them play in the site's own frame.
 import { FOUND } from "./found.ts";
+import { CODE } from "./code.ts";
 import { BUILT } from "./dates.ts";
 import { ruleText } from "./earn.ts";
 import type { Made, Season } from "./types.ts";
@@ -18,6 +19,7 @@ export interface Game {
   money: string;
   art?: string; // without a picture, the list shows the name in big letters
   source: string; // the code, or for live and official games the builder's own page
+  code?: string; // live and official: the public code that a remix starts from (code.ts)
   away?: true; // its builder refuses frames, so it opens on its own page
   pays?: true; // live: takes payments, so it has the arcade's wallet and an address of its own
   added?: string; // YYYY-MM-DD, when the swarm first published it. Unknown for a few
@@ -134,20 +136,20 @@ const FIXED: Game[] = [
   guest("wheelhouse", "Wheelhouse", "Guess what the hamster does next and beat Pip the bot.", "Click or tap.", "launch-2984-website-contract-launch-you"),
   ...FOUND.map(([id, page, name, line, controls]) => live(id, name, line, page, controls)),
 ];
-export const CATALOG: Game[] = FIXED.map((g) => (BUILT[g.id] ? { ...g, added: BUILT[g.id]! } : g));
+export const CATALOG: Game[] = FIXED.map((g) => ({ ...g, ...(BUILT[g.id] ? { added: BUILT[g.id]! } : {}), ...(CODE[g.id] ? { code: launch(CODE[g.id]!) } : {}) }));
 export const GAME_IDS = CATALOG.map((g) => g.id);
 export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */
 export function withMade(made: Made[]): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
-    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.kind === "remix" ? "A player's remix, built by the IMD swarm." : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
+    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
     controls: "Follow the keys shown in the game.", money: m.kind === "hook" ? "Free to play. Test money only." : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.` : "Free to play. No wallet needed.", ...(m.earn ? { earn: m.earn } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}), ...(m.site ? { site: m.site } : {}),
   }));
   return [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];
 }
-/** Open-source games can be remixed. The live and official pages of other builders have no license for that, and a hook game is a release. */
-export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || (g.kind === "made" && !g.id.startsWith("w-"));
+/** Every game whose code we can read can be remixed (the owner, 2026-12-25). A hook game is a release, so it cannot. */
+export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || !!g.code || (g.kind === "made" && !g.id.startsWith("w-"));
 export const nextGame = (games: Game[], id: string) => games[(games.findIndex((g) => g.id === id) + 1) % games.length]!;
 export const frameUrl = (g: Game) =>
   g.kind === "ours" ? `${ownHost(g.id)}/g/${g.id}/` : g.kind === "guest" ? `${PLAY_HOST}/${g.id}/`

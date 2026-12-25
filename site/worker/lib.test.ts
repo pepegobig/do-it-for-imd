@@ -341,3 +341,16 @@ test("the age of a game, and only games of the arcade have a day", () => {
   assert.deepEqual(["2026-12-25", "2026-12-26", "2026-12-24", "2026-12-12", "2026-12-10", "2026-10-02"].map((d) => age(d, now)), ["Today", "Today", "Yesterday", "13 days ago", "2 weeks ago", "2 months ago"]);
   for (const [id, day] of Object.entries(BUILT)) { assert.ok(CATALOG.some((g) => g.id === id), id); assert.match(day, /^202\d-\d\d-\d\d$/); }
 });
+
+import { remixable } from "../shared/catalog.ts";
+import { CODE } from "../shared/code.ts";
+test("a game can be remixed when we have its code on GitHub, and a remix names the original", () => {
+  const open = CATALOG.filter(remixable);
+  assert.deepEqual(CATALOG.filter((g) => !remixable(g)).map((g) => g.id).sort(), ["computer-pepes", "crystal-caverns", "doom", "ember-clash", "ember-world", "hamster-rush", "pepe-run"]);
+  const o = (remixOrder({ idea: "Give it a new look: a snowy night." }, "Frog Blast", { repoUrl: "x", baseCommit: "y" }).input as { objective: string }).objective;
+  assert.match(o, /"Based on Frog Blast"/);
+  assert.match(o, /If it has none, do not add one\./);
+  for (const id of Object.keys(CODE)) assert.ok(CATALOG.some((g) => g.id === id && (g.kind === "live" || g.kind === "official")), id);
+  for (const g of open) assert.match(g.code ?? g.source, /^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/, g.id);
+  for (const g of CATALOG.filter((g) => !remixable(g))) assert.ok(`A new game with this idea: ${g.line} `.length > 40, g.id);
+});

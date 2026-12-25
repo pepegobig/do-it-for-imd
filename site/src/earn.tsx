@@ -159,7 +159,7 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
             <h2 id="earn-title">Play to earn</h2>
             <p>You get {ruleText(rule)}. When your round ends, they go to your Ethereum address.</p>
             <label>Your Ethereum address<input value={address} onChange={(e) => { setAddress(e.target.value); setError(""); }} placeholder="0x…" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={60} autoFocus /></label>
-            {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Take it from my wallet</button>}
+            {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Load my wallet address</button>}
             {error && <p className="error" role="alert">{error}</p>}
             <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : "Play and earn"}</button><button type="button" className="button plain" onClick={() => { setMode("off"); round.current = null; back(); }}>Just play</button></div>
             <p className="soft">Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(Math.max(0, BUDGET - (rule.given ?? 0)))} left to give.</p>

@@ -104,11 +104,13 @@ function Yours({ game, add, close, restart }: { game: Game; add: Add | undefined
         </section>
       )}
       {remixable(game) && (
-        <section><h3>Remix the game</h3><p>Change its look, its rules or its speed. The swarm builds your own version from the open-source code.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
+        <section><h3>Remix the game</h3><p>Change its look, its rules or its speed. The swarm builds your own version from its public code.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
           <Link to="/remix/$game" params={{ game: game.job ?? game.id }} className={add ? "button dark" : "button"}>Remix it</Link>
         </section>
       )}
-      <section><h3>Make a new game</h3><p>Start from your own idea.</p><Link to="/make" className="button dark">Make a game</Link></section>
+      {remixable(game) ? <section><h3>Make a new game</h3><p>Start from your own idea.</p><Link to="/make" className="button dark">Make a game</Link></section>
+        : <section><h3>Make one like it</h3><p>{game.kind === "made" ? "Games with a v4 hook can't be remixed yet." : "This game can't be remixed, because we have no code that the swarm can change."} The swarm can build you a new game from the same idea, with its own name and look.</p><p className="soft">Free while the donations last, or 0.5 IMD from your wallet</p>
+          <Link to="/make" search={{ like: game.id }} className={add ? "button dark" : "button"}>Start from this idea</Link></section>}
     </aside>
   );
 }
@@ -117,9 +119,9 @@ function Details({ game, children }: { game: Game; children: ReactNode }) {
   return (
     <aside className="details" aria-label={`About ${game.name}`}>
       <h2>{game.name}</h2><p className="narrow">{children}</p><p>{game.line}</p><p>{game.controls}</p><p>{game.money}</p>
-      <p>{game.kind === "ours" ? "Built with the IMD swarm. Open source." : game.kind === "made" ? "Ordered on this site and built by the IMD swarm. Open source under the MIT license. Nobody has reviewed it, so tell us if something is wrong with it." : game.kind === "guest" ? "Made by another builder with the IMD swarm. Open source under the MIT license."
-        : "Made by another builder with the IMD swarm. You see their live page. Is it yours, and you want it changed or removed? Tell us and we do it."}</p>
-      <p className="links"><a href={game.source} target="_blank" rel="noopener">{game.kind === "live" || game.kind === "official" ? "The builder's page" : "Source code"}</a>{game.site && <a href={game.site} target="_blank" rel="noopener">Play with a test wallet</a>}{(game.kind === "live" || game.kind === "made") && <a href="https://github.com/pepegobig" target="_blank" rel="noopener">Tell us</a>}</p>
+      <p>{game.kind === "ours" ? "Built with the IMD swarm. Open source." : game.kind === "made" ? "Ordered on this site and built by the IMD swarm. Its code is public. Nobody has reviewed it, so tell us if something is wrong with it." : game.kind === "guest" ? "Made by another builder with the IMD swarm. Open source under the MIT license."
+        : "Made by another builder with the IMD swarm. You see their live page. Is it yours, and you want it changed, removed or closed for remixes? Tell us and we do it."}</p>
+      <p className="links"><a href={game.source} target="_blank" rel="noopener">{game.kind === "live" || game.kind === "official" ? "The builder's page" : "Source code"}</a>{game.code && <a href={game.code} target="_blank" rel="noopener">Source code</a>}{game.site && <a href={game.site} target="_blank" rel="noopener">Play with a test wallet</a>}{(game.kind === "live" || game.kind === "made") && <a href="https://github.com/pepegobig" target="_blank" rel="noopener">Tell us</a>}</p>
     </aside>
   );
 }
@@ -161,9 +163,7 @@ export function Play() {
         <button type="button" className="rail-next" title={`Next: ${next.name}`} onClick={() => void go({ to: "/play/$game", params: { game: next.id } })}><Icon.Next /><span>Next game</span></button>
         <button type="button" aria-expanded={open === "games"} onClick={() => setOpen(open === "games" ? null : "games")}><Icon.Grid /><span>All games</span></button>
         <button type="button" className="wide" onClick={restart}><Icon.Restart /><span>Restart</span></button>
-        {add || remixable(game)
-          ? <button type="button" className="rail-yours" aria-expanded={open === "yours"} onClick={() => setOpen(open === "yours" ? null : "yours")}>{add ? <Icon.Plus /> : <Icon.Remix />}<span>{add?.button ?? "Remix"}</span></button>
-          : <Link to="/make" className="rail-yours"><Icon.Plus /><span>Make a game</span></Link>}
+        <button type="button" className="rail-yours" aria-expanded={open === "yours"} onClick={() => setOpen(open === "yours" ? null : "yours")}>{!add && remixable(game) ? <Icon.Remix /> : <Icon.Plus />}<span>{add?.button ?? (remixable(game) ? "Remix" : "Make it yours")}</span></button>
         <button type="button" aria-expanded={open === "record"} onClick={() => setOpen(open === "record" ? null : "record")}><Icon.Record /><span>Record</span><small>soon</small></button>
         <button type="button" className="wide" onClick={() => void share()}><Icon.Share /><span>{copied ? "Link copied" : "Share"}</span></button>
         <button type="button" aria-expanded={open === "details"} onClick={() => setOpen(open === "details" ? null : "details")}><Icon.Info /><span>Details</span></button>

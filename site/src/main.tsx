@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client";
 import { ArcadeProvider, useArcade } from "./arcade.tsx";
 import { Home } from "./home.tsx";
 import { How } from "./how.tsx";
-import { SWARM } from "../shared/catalog.ts";
+import { findGame, SWARM } from "../shared/catalog.ts";
 import { Leaderboard } from "./board.tsx";
 import { Made, Make, Remix } from "./make.tsx";
 import { NeedMore } from "./more.tsx";
@@ -48,7 +48,7 @@ const router = createRouter({
     getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "on-chain" }); }, // its content is on the page above
   }), createRoute({
     getParentRoute: () => root, path: "/make", component: Make,
-    validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level"; earn?: true } => ({ ...(q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}), ...(q.earn === true ? { earn: true as const } : {}) }),
+    validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level"; earn?: true; like?: string } => ({ ...(q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}), ...(q.earn === true ? { earn: true as const } : {}), ...(typeof q.like === "string" && findGame(q.like) ? { like: q.like } : {}) }),
   }), createRoute({
     getParentRoute: () => root, path: "/levels", beforeLoad: () => { throw redirect({ to: "/make", search: { kind: "level" } }); }, // the address of the old level page
   }), createRoute({

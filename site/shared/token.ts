@@ -5,8 +5,8 @@ export const BUY_IMDUSD = "https://imdusd.com/terminal/";
 export const TOKEN = "0xEC227a0B2846f0B4944827F1F86d27eAbF7B5176"; // IMD launch 3868, 2026-12-24
 /** Its Uniswap v4 pool, and the contract that holds all v4 pools. */
 export const POOL_ID = "0x76783f5a550426fc1b3455299a415eb2c0b6b559b81f24c9817f0ca60bcbc39b", POOL_MANAGER = "0x000000000004444c5dc75cb358380d2e3de08a90";
-/** The price chart of the pool. */
-export const CHART = `https://dexscreener.com/ethereum/${POOL_ID}`;
+/** The token's page on IMD's own explorer: price chart, trades, and a buy box (the owner, 2026-12-25). */
+export const CHART = `https://explorer.imd.fun/token/${TOKEN.toLowerCase()}`;
 
 export const LAUNCH = 3868;
 /** IMD's ProjectFactory. It holds the pool's position and its fees until somebody calls claimFees(LAUNCH). */

@@ -123,7 +123,7 @@ ${ORIGINAL} Add an MIT LICENSE file and, in the website, ${COVER}`;
 
 /** What a remix changes. "Play to earn" alone is a change too. */
 const changeOf = (f: Fields) => (f.earn && !line(f.idea, 10) ? "Make this a play to earn game as described below, with everything that needs in the game, and change nothing else." : words(f.idea, 1500, 15, "Tell us what should change in the game."));
-/** A changed version of an open-source game, as a game of its own. */
+/** A changed version of a game, as a game of its own. It always names the original. Many originals have no license file, so a remix never adds one. */
 export function remixOrder(f: Fields, original: string, source: Source): Order {
   const name = f.name ? words(f.name, 40, 1, "Choose a name.") : "", earn = earnOf(f), { money, part } = earnText(earn), change = changeOf(f);
   const objective = `${MARK.remix}
@@ -137,7 +137,7 @@ ${change}
 >>>
 Keep everything the player does not mention. The game must still start, play and end as before.${part}
 Rules: one static site with relative paths and no server. ${money}: if the original has them, leave them out and keep the free mode. It runs inside a frame that fills the window. Everything new is original: no names, characters, art, music or levels of existing games, brands or people. Suitable for all ages.
-Give the remix its own name on the first screen. Keep the original LICENSE file and its copyright lines, and add one line to README.md that names the original game and links its repository. Ship ${COVER}
+Give the remix its own name on the first screen, and write "Based on ${original}" under it in small letters. Add one line to README.md that names the original game and links its repository. If the repository has a LICENSE file, keep it and its copyright lines. If it has none, do not add one. Ship ${COVER}
 Before you deliver, play the built game and fix what is broken.`;
   return { action: "job.open", input: {
     objective, ...source, ipfs: true, github: true, shape: "chain",
@@ -196,10 +196,10 @@ async function compose(f: Fields): Promise<Order> {
   if (f.kind !== "remix") return gameOrder(f);
   changeOf(f); earnOf(f); // before the slower lookups
   const game = findGame(f.of);
-  if (game && !game.job && remixable(game)) return remixOrder(f, game.name, await pin(game.source));
+  if (game && !game.job && remixable(game)) return remixOrder(f, game.name, await pin(game.code ?? game.source));
   const job = game?.job ?? f.of, made = typeof job === "string" && UUID.test(job) ? await get<Job>(`/jobs/${job}`) : null;
   const repo = made && markOf(made.objective) && made.state === "completed" ? made.delivery?.repoUrl : null;
-  if (!repo || !repo.startsWith("https://github.com/identity-md-launches/")) return fail("This game is not open source, so it cannot be remixed.");
+  if (!repo || !repo.startsWith("https://github.com/identity-md-launches/")) return fail("This game cannot be remixed.");
   return remixOrder(f, line(made!.objective!.split("\n")[1]?.replace(/^Game: /, ""), 40) || "a Do It For IMD game", await pin(repo));
 }
 
@@ -287,8 +287,9 @@ export async function madeGame(id: string, kind: Made["kind"], site: string | nu
   const ordered = /^Game: (.+)$/m.exec(`${j?.objective ?? w?.objective ?? ""}\n${w?.brief ?? ""}`)?.[1];
   const cover = await fetch(`https://${label}.imd.site/cover.webp`, { method: "HEAD", signal: AbortSignal.timeout(20_000) }).catch(() => null);
   const repo = j?.delivery?.repoUrl ?? null, earn = ruleIn(j?.objective);
+  const of = kind === "remix" ? /^Remix of: (.+)$/m.exec(j?.objective ?? "")?.[1] : null;
   return {
-    ...(earn ? { earn } : {}), job: id, kind, name: listName(ordered && !/^Give /.test(ordered) ? ordered : title), added: new Date().toISOString().slice(0, 10),
+    ...(earn ? { earn } : {}), ...(of ? { of: listName(of) } : {}), job: id, kind, name: listName(ordered && !/^Give /.test(ordered) ? ordered : title), added: new Date().toISOString().slice(0, 10),
     source: repo?.startsWith("https://github.com/") ? repo : null, site, cover: !!cover?.ok && (cover.headers.get("content-type") ?? "").startsWith("image/"),
   };
 }

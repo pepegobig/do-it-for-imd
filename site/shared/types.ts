@@ -40,7 +40,7 @@ export interface BoardRow { rank: number; name: string; plays: number; games: nu
 export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number }
 
 /** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
-export interface Made { earn?: Rule & { given?: number }; job: string; kind: "game" | "remix" | "hook"; name: string; added: string; source: string | null; site: string | null; cover: boolean }
+export interface Made { earn?: Rule & { given?: number }; job: string; kind: "game" | "remix" | "hook"; name: string; of?: string; added: string; source: string | null; site: string | null; cover: boolean }
 
 /** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
  *  round short, if anything did. paid: null when an earlier payment took it along. */
