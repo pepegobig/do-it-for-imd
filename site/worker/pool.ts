@@ -74,6 +74,11 @@ export function tooFast(what: Spend, held: Held, hour: Partial<Record<Spend, num
     return used + cost > (quarter > least ? quarter : least);
   });
 }
+/** The first of these that the players' wallet can pay now, or why none of them can. */
+export function firstPaid(options: Free[], held: Held, per: string | null): { what: Free } | { coin: Coin; soon: boolean } {
+  const lacks = options.map((what) => ({ what, no: missing(what, held, per) })), paid = lacks.find((l) => !l.no);
+  return paid ? { what: paid.what } : (lacks.find((l) => l.no!.soon) ?? lacks[0]!).no!;
+}
 /** What the refill moves now: when the players' wallet runs low, as much as fills it up again. Dust stays where it is. */
 export function topUps(held: Held, per: string | null): [Coin, bigint][] {
   const plan: [Coin, low: bigint, full: bigint][] = [["ETH", 4n * MILLI, 8n * MILLI], ["IMD", (3n * ONE) / 2n, 3n * ONE], ["imdUSD", 2n * ONE, 5n * ONE], ["DOITFORIMD", BigInt(per ?? 0) * 2n * ONE, BigInt(per ?? 0) * 5n * ONE]];

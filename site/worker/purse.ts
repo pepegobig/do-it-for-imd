@@ -2,9 +2,9 @@
 // each trade for the donation wallet. It holds small amounts, and other contracts may take only what grant() allows them.
 import { encodeFunctionData, keccak256, parseAbi } from "viem/utils";
 import { privateKeyToAccount } from "viem/accounts";
-import { IMDUSD, LAUNCH, LAUNCH_FACTORY, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
+import { IMDUSD, LAUNCH, LAUNCH_FACTORY, POOL_ID, POOL_MANAGER, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
 import { IMD, PERMIT2 } from "../shared/x402.ts";
-import { abi as erc20, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, type Receipt, routerCall } from "../shared/uniswap.ts";
+import { abi as erc20, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, type Receipt, routerCall, swappedIn } from "../shared/uniswap.ts";
 import { DONATE, type FreeKind } from "../shared/catalog.ts";
 import { BAD } from "./board.ts";
 import { LINK, OrderError } from "./orders.ts";
@@ -81,6 +81,13 @@ async function settled(hash: Hex) {
 /** IMD's payments may take up to 30 IMD, renewed when `allowed` runs low. */
 export const ORDERS_LOW = 5n * ONE;
 export const grantOrders = (key: string) => grant(key, IMD, PERMIT2, ORDERS_LOW, 30n * ONE);
+
+/** The day (UTC) of a swap in our pool that went through, or null for any other transaction. */
+export async function swapDay(hash: string): Promise<number | null> {
+  const receipt = await receiptOf(hash as Hex, 9);
+  if (!receipt || !swappedIn(receipt, POOL_ID, POOL_MANAGER)) return null;
+  return Math.floor(Number((await ask<{ timestamp: Hex }>("eth_getBlockByNumber", [receipt.blockNumber, false])).timestamp) / 86_400);
+}
 
 export interface Pot { imdusd: string; token: string; eth: string } // units of 10^-18 as text
 export interface FreeSwap { hash: string; sure: boolean; paid: string; got: string | null; back: boolean } // not sure: Ethereum still works on it

@@ -170,7 +170,7 @@ test("free wishes fit their contracts and stay friendly", () => {
   assert.equal(addText("wish", "I wish for snow in Bangkok \u2764\ufe0f"), "I wish for snow in Bangkok \u2764\ufe0f");
   for (const w of ["see https://evil.example", "\u202egnp.exe wish", "!!!", "\u{1F384}".repeat(80)]) assert.equal(addText("wish", w), null, w);
 });
-import { type Free, heldOf, missing, type Spend, tooFast, topUps } from "./pool.ts";
+import { firstPaid, type Free, heldOf, missing, type Spend, tooFast, topUps } from "./pool.ts";
 test("free things go on until the donations are used up, and the refill fills only a small wallet", () => {
   const E = 10n ** 18n, w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), per = "50000";
   const pool = (o: Partial<Record<"ready" | "donated" | "imdusd" | "eth" | "potUsd" | "potToken" | "potEth", number>> = {}) => heldOf({ ready: w(o.ready ?? 0), allowed: "0", donated: w(o.donated ?? 0), imdusd: w(o.imdusd ?? 0), eth: w(o.eth ?? 0), pot: { imdusd: w(o.potUsd ?? 0), token: w(o.potToken ?? 0), eth: w(o.potEth ?? 0) } }, null);
@@ -186,6 +186,11 @@ test("free things go on until the donations are used up, and the refill fills on
   assert.deepEqual(moves({ ready: 0.4, donated: 0.2, eth: 0.0005 }), { IMD: 0.2 }); // the last ETH pays the refill's own fees
   assert.deepEqual(moves({ ready: 2, donated: 18, potEth: 0.005, eth: 0.01, potUsd: 3, imdusd: 9 }), {}); // enough is there
   assert.deepEqual(moves({ donated: 0.001 }), {}); // dust stays
+  const press = (o: Parameters<typeof pool>[0]) => { const r = firstPaid(["buy", "sell"], pool(o), per); return "what" in r ? r.what : `${r.coin}${r.soon ? " soon" : ""}`; };
+  assert.equal(press({ potUsd: 1, potToken: 900_000, potEth: 0.01 }), "buy");
+  assert.equal(press({ potUsd: 0.95, imdusd: 5, potToken: 900_000, potEth: 0.01, eth: 0.01 }), "sell"); // 2026-12-25: this press was refused before
+  assert.equal(press({ potUsd: 0.5, imdusd: 5, potToken: 10, potEth: 0.01, eth: 0.01 }), "imdUSD soon");
+  assert.equal(press({ potUsd: 0.5, potToken: 10, potEth: 0.01, eth: 0.01 }), "imdUSD");
 });
 import { existsSync } from "node:fs";
 import { PAY_HOST } from "../shared/catalog.ts";
@@ -211,4 +216,14 @@ test("within an hour, all visitors together take at most a quarter of a coin", (
   assert.equal(run("swap", 0, 0.028, [0, 0.0001]), 70);
   assert.equal(tooFast("change", held(15, 1), { order: 10 }), true); // orders and changes take the same coin
   assert.equal(tooFast("swap", held(15, 1), { order: 10 }), false);
+});
+import { swappedIn } from "../shared/uniswap.ts";
+import { POOL_ID, POOL_MANAGER } from "../shared/token.ts";
+test("only a swap in our pool that went through counts", () => {
+  const swap = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f", log = { address: "0x000000000004444c5dc75cB358380D2e3dE08A90", topics: [swap, POOL_ID, "0x0"], data: "0x" };
+  const is = (status: string, l: Partial<typeof log>) => swappedIn({ status, blockNumber: "0x1", logs: [{ ...log, ...l }] }, POOL_ID, POOL_MANAGER);
+  assert.equal(is("0x1", {}), true);
+  assert.equal(is("0x0", {}), false);
+  assert.equal(is("0x1", { topics: [swap, "0x" + "1".repeat(64), "0x0"] }), false);
+  assert.equal(is("0x1", { address: "0x" + "1".repeat(40) }), false);
 });

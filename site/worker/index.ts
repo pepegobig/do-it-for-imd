@@ -5,9 +5,9 @@ import type { Board, Built, Derby, Made, Season, State } from "../shared/types.t
 import { addTime, goodName, isPlayer, readBoard, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
-import { A_DAY, type Free, heldOf, missing, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
+import { A_DAY, firstPaid, type Free, heldOf, type Pool, readPool, readRobinhoodGifts, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
-import { addText, claimFees, freeAdd, freeSwap, grantOrders, ORDERS_LOW, outcome, type Sent } from "./purse.ts";
+import { addText, claimFees, freeAdd, freeSwap, grantOrders, ORDERS_LOW, outcome, type Sent, swapDay } from "./purse.ts";
 import { readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { PRICE } from "../shared/x402.ts";
@@ -23,13 +23,12 @@ const COUNT_MS = 10 * 60_000; // how often new Swarm Derby turns are counted
 const PLAY_AGAIN_MS = 30 * 60_000; // one visitor counts as one play of a game in this time
 const COUNTS_AFTER_MS = 40_000; // a play counts for the leaderboard after this time
 const LINE = 8; // free swaps and wishes that may wait for each other. Ethereum takes them one by one, about 15 seconds each
-const CLICKS_A_DAY = 5000; // clicks on the homepage button that count for one visitor
 const TABS_PER_VISITOR = 16; // people behind one address count as one visitor, so leave room for a household
 const MAX_VISITORS = 20_000;
 const HOUR = 3_600_000;
-/** What one visitor may do, and in what time. IMD takes 30 quotes a minute from the whole site, so nobody may use them all. The other
- *  two keep the leaderboard clean. What the donations pay for has its own protection: A_DAY and tooFast in pool.ts. */
-const LIMITS = { quote: [10, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
+/** What one visitor may do, and in what time. IMD takes 30 quotes a minute from the whole site, so nobody may use them all. Each reported
+ *  swap is read from Ethereum. The other two keep the leaderboard clean. What the donations pay for has its own protection: A_DAY and tooFast in pool.ts. */
+const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
@@ -56,7 +55,7 @@ export class Arcade extends DurableObject<Env> {
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order. job: empty until it is sent
       "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
-      "clicks (day INTEGER, visitor TEXT, n INTEGER NOT NULL, PRIMARY KEY (day, visitor))",
+      "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps with the two buttons of the pink sign that went through
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
   }
 
@@ -112,19 +111,19 @@ export class Arcade extends DurableObject<Env> {
   }
   /** What free orders will still take out of the players' wallet: IMD has the signed payment, but its job has not started. */
   private unpaid = () => PRICE * BigInt(this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM orders WHERE slot IS NOT NULL AND job IS NULL").one().n);
-  /** Why the donations cannot pay for this right now, or null when they can. Then it counts as spent until unspend(id). It reads the
+  /** The first of these that the donations can pay for right now, or why they cannot. It counts as spent until unspend(id). It reads the
    *  wallets again, because a donation may be new. */
-  private async cannot(what: Free, id: string, visitor: string): Promise<Refusal | null> {
+  private async choose(options: Free[], id: string, visitor: string): Promise<{ what: Free } | Refusal> {
     let pool = this.snapshot()?.pool ?? null;
     try { pool = await readPool(this.env.FREE_WALLET); } catch (e) { log("source_failed", { source: "pool", error: String(e).slice(0, 500) }); }
     const snap = this.snapshot();
     if (!pool || !snap) return { problem: "Ethereum does not answer right now. Please try again in a minute.", status: 503 };
     this.ctx.storage.kv.put<Snapshot>("snapshot", { ...snap, pool });
-    const per = snap.token?.per ?? null, held = heldOf(pool, snap.token?.held ?? null, this.unpaid()), no = missing(what, held, per);
-    if (!no) return this.protect(spendOf(what), held, id, visitor);
-    log("donations_low", { what, ...no });
-    return no.soon ? { problem: `The next donated ${no.coin} is on its way to the players' wallet. Please try again in five minutes.`, status: 503 }
-      : { problem: `The donated ${no.coin} is used up.`, status: 402, coin: no.coin };
+    const per = snap.token?.per ?? null, held = heldOf(pool, snap.token?.held ?? null, this.unpaid()), first = firstPaid(options, held, per);
+    if ("what" in first) return this.protect(spendOf(first.what), held, id, visitor) ?? first;
+    log("donations_low", { what: options.join(" or "), ...first });
+    return first.soon ? { problem: `The pot is waiting for more ${first.coin}. It is refilled once an hour, so please try again a little later.`, status: 503 }
+      : { problem: `The donated ${first.coin} is used up.`, status: 402, coin: first.coin };
   }
   /** Stops a script that would empty the donations. Nothing happens between the count and the note, so many requests at once are counted right. */
   private protect(what: Spend, held: ReturnType<typeof heldOf>, id: string, visitor: string): Refusal | null {
@@ -146,8 +145,8 @@ export class Arcade extends DurableObject<Env> {
   private paying = new Set<string>();
   /** Something on Ethereum that the donations pay for. One visitor has one at a time, so that a double click never pays twice. The same
    *  id again is a browser that lost our answer: it gets the first one. */
-  private async pay<T extends { hash: string; sure: boolean }>(visitor: string, id: string, what: Free, work: (key: string, sent: Sent) => Promise<T>): Promise<T | { hash: string; sure: boolean } | Refusal> {
-    const key = this.env.FREE_KEY, sql = this.ctx.storage.sql;
+  private async pay<T extends { hash: string; sure: boolean }>(visitor: string, id: string, options: Free[], work: (key: string, what: Free, sent: Sent) => Promise<T>): Promise<T | { hash: string; sure: boolean } | Refusal> {
+    const key = this.env.FREE_KEY, sql = this.ctx.storage.sql, what = options.join(" or ");
     if (!key) return { problem: "Free ones are closed right now.", status: 422 };
     if (this.paying.has(visitor)) return { problem: "Your last one is still on its way. One moment please.", status: 429 };
     if (this.paying.size >= LINE) return { problem: "Many people press right now. Please try again in a minute.", status: 429 };
@@ -161,17 +160,19 @@ export class Arcade extends DurableObject<Env> {
         if (end === "open") return { problem: "Your last one is still on its way. Ethereum is slow right now.", status: 429 };
         if (end !== "done") { sql.exec("DELETE FROM asked WHERE id = ?", was.id); this.unspend(was.id); continue; }
         const answer = { hash: was.hash!, sure: true };
+        this.ctx.waitUntil(this.countSwap(was.hash!));
         sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(answer), was.id);
         if (was.id === id) return answer;
       }
       sql.exec("INSERT INTO asked (id, visitor, at) VALUES (?, ?, ?)", id, visitor, Date.now());
       noted = true;
       return await this.inLine(async () => {
-        const no = await this.cannot(what, id, visitor);
-        if (no) { sql.exec("DELETE FROM asked WHERE id = ?", id); return no; }
-        const done = await work(key, (hash, nonce) => sql.exec("UPDATE asked SET hash = ?, nonce = ? WHERE id = ?", hash, nonce, id));
+        const chosen = await this.choose(options, id, visitor);
+        if ("problem" in chosen) { sql.exec("DELETE FROM asked WHERE id = ?", id); return chosen; }
+        const done = await work(key, chosen.what, (hash, nonce) => sql.exec("UPDATE asked SET hash = ?, nonce = ? WHERE id = ?", hash, nonce, id));
         if (done.sure) sql.exec("UPDATE asked SET answer = ? WHERE id = ?", JSON.stringify(done), id);
-        log("free_done", { what, ...done });
+        if (done.sure && spendOf(chosen.what) === "swap") this.noteSwap(done.hash, dayOf(Date.now()));
+        log("free_done", { what: chosen.what, ...done });
         this.ctx.waitUntil(this.refresh());
         return done;
       });
@@ -183,14 +184,15 @@ export class Arcade extends DurableObject<Env> {
       return { problem: known ? e.problem : "That did not work. Please try again.", status: known ? e.status : 503 };
     } finally { this.paying.delete(visitor); }
   }
-  /** Swaps once for a visitor without a wallet. What it brings stays in the pot. */
-  swapForFree(visitor: string, id: string, back: boolean) { return this.pay(visitor, id, back ? "sell" : "buy", (key, sent) => freeSwap(key, back, sent)); }
+  /** Swaps once for a visitor without a wallet. What it brings stays in the pot. When the pot is out of one coin, it swaps the other way,
+   *  so the coins go round and the button works until both are used up. */
+  swapForFree(visitor: string, id: string, back: boolean) { return this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent) => freeSwap(key, what === "sell", sent)); }
   /** Hangs one wish for a visitor without a wallet. */
-  addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, kind, (key, sent) => freeAdd(key, kind, text, sent)); }
+  addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, [kind], (key, _, sent) => freeAdd(key, kind, text, sent)); }
   /** Why the donations cannot pay for an order right now, or null when they can. */
   async cannotPay(ticket: string, visitor: string): Promise<Refusal | null> {
-    const no = await this.cannot("order", ticket, visitor);
-    if (no) return no;
+    const no = await this.choose(["order"], ticket, visitor);
+    if ("problem" in no) return no;
     if (BigInt(this.snapshot()?.pool?.allowed ?? 0) >= this.unpaid() + ORDERS_LOW) return null;
     try { await this.inLine(() => grantOrders(this.env.FREE_KEY!)); return null; } catch (e) {
       log("grant_failed", { error: String(e instanceof OrderError ? e.detail ?? e.problem : e).slice(0, 500) });
@@ -215,12 +217,13 @@ export class Arcade extends DurableObject<Env> {
   }
 
   private clicks(): State["clicks"] {
-    return { today: this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(n), 0) n FROM clicks WHERE day = ?", dayOf(Date.now())).one().n };
+    return { today: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM swaps WHERE day = ?", dayOf(Date.now())).one().n };
   }
-  click(visitor: string, n: number): State["clicks"] {
-    const day = dayOf(Date.now()), sql = this.ctx.storage.sql;
-    sql.exec("DELETE FROM clicks WHERE day < ?", day - 30);
-    sql.exec("INSERT INTO clicks VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET n = MIN(n + excluded.n, ?)", day, visitor, n, CLICKS_A_DAY);
+  private noteSwap(hash: string, day: number) { this.ctx.storage.sql.exec("INSERT INTO swaps VALUES (?, ?) ON CONFLICT DO NOTHING", hash.toLowerCase(), day); }
+  /** Counts a transaction once, and only when Ethereum says that it is a swap in our pool that went through. */
+  async countSwap(hash: string): Promise<State["clicks"]> {
+    const day = await swapDay(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });
+    if (day !== null) this.noteSwap(hash, day);
     return this.clicks();
   }
 
@@ -401,9 +404,9 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
   }
   if (path === "/api/click" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ error: "same_origin_only" }, 403);
-    const n = (await read(request, 200))?.n;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) return answer({ error: "bad_request" }, 400);
-    return answer(await arcade.click(await visitorOf(request), Math.min(n, 60)));
+    const hash = (await read(request, 200))?.hash;
+    if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) return answer({ error: "bad_request" }, 400);
+    return (await arcade.may("swap", await visitorOf(request))) ? answer(await arcade.countSwap(hash)) : answer({ error: "slow_down" }, 429);
   }
   if (path === "/api/swap/free" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "free swaps work only on this site." }, 403);

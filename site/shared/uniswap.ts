@@ -25,8 +25,12 @@ export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, le
   return encodeFunctionData({ abi, functionName: "execute", args: permit ? ["0x8a10", [permit, v4], deadline] : ["0x10", [v4], deadline] });
 }
 
+const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"; // Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)
+/** True when the transaction went through and swapped in the pool `id`. */
+export const swappedIn = ({ status, logs }: Receipt, id: string, manager: string) =>
+  status === "0x1" && logs.some((l) => l.address.toLowerCase() === manager && l.topics[0] === SWAP && l.topics[1]?.toLowerCase() === id);
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-export interface Receipt { status: string; logs: { address: string; topics: string[]; data: string }[] }
+export interface Receipt { status: string; blockNumber: string; logs: { address: string; topics: string[]; data: string }[] }
 /** How much of `token` a transaction brought to `who`. It is in the receipt, so nothing after a confirmed swap can make it look like a failure. */
 export const arrived = ({ logs }: Receipt, token: string, who: string) =>
   logs.filter((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === TRANSFER && BigInt(l.topics[2] ?? 0) === BigInt(who)).reduce((sum, l) => sum + BigInt(l.data), 0n);

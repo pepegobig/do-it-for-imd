@@ -10,9 +10,10 @@ import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, Rou
 import { createRoot } from "react-dom/client";
 import { ArcadeProvider, useArcade } from "./arcade.tsx";
 import { Home } from "./home.tsx";
+import { How } from "./how.tsx";
+import { SWARM } from "../shared/catalog.ts";
 import { Leaderboard } from "./board.tsx";
 import { Made, Make, Remix } from "./make.tsx";
-import { OnChain } from "./onchain.tsx";
 import { NeedMore } from "./more.tsx";
 import { Play } from "./play.tsx";
 
@@ -27,14 +28,14 @@ function Shell() {
       <a className="skip" href="#main">Skip to the games</a>
       <nav className="top" aria-label="Main">
         <Link to="/" className="mark">Do It For IMD</Link>
-        <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/onchain">On-chain</Link></span>
-        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/onchain"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
+        <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link><a href={SWARM} target="_blank" rel="noopener">IMD swarm</a></span>
+        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/how" hash="on-chain"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
       </nav>
       <main id="main"><Outlet /></main>
       <NeedMore />
       <footer className="foot">
-        <p>Every game here is built with the <a href="https://imd.fun/" target="_blank" rel="noopener">IMD swarm</a>.</p>
-        <p><Link to="/">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/onchain">On-chain</Link></p>
+        <p>Every game here is built with the <a href={SWARM} target="_blank" rel="noopener">IMD swarm</a>.</p>
+        <p><Link to="/">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link></p>
       </footer>
     </ArcadeProvider>
   );
@@ -43,7 +44,9 @@ function Shell() {
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path, component });
 const router = createRouter({
-  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/remix/$game", Remix), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/onchain", OnChain), createRoute({
+  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/remix/$game", Remix), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
+    getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "on-chain" }); }, // its content is on the page above
+  }), createRoute({
     getParentRoute: () => root, path: "/make", component: Make,
     validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level" } => (q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}),
   }), createRoute({

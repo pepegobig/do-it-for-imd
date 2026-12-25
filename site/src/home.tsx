@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useArcade } from "./arcade.tsx";
 import { BUY_IMDUSD } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
@@ -13,7 +14,7 @@ function useNow(every = 30_000) {
 }
 
 /** Short numbers for the thin box: 2.09M, 11.02, 0.0298. */
-const brief = (v: string | null | undefined) => { const n = Number(v); return !v || Number.isNaN(n) ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : n >= 1 ? 2 : 4 }); };
+export const brief = (v: string | null | undefined) => { const n = Number(v); return !v || Number.isNaN(n) ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : n >= 1 ? 2 : 4 }); };
 
 function Donate({ state }: { state: State | undefined }) {
   return (
@@ -23,7 +24,7 @@ function Donate({ state }: { state: State | undefined }) {
         {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token]] as const).map(([token, have]) => <li key={token}><b>{brief(have)}</b> {token === "imdUSD" ? <a href={BUY_IMDUSD} target="_blank" rel="noopener" title="Buy imdUSD">imdUSD</a> : token}</li>)}
       </ul>
       <Address />
-      <small>All on Ethereum. IMD also works on Robinhood Chain.</small>
+      <small>All on Ethereum. IMD also works on Robinhood Chain. <Link to="/how">See what it pays for</Link></small>
     </section>
   );
 }

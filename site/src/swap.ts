@@ -35,6 +35,8 @@ interface Last { hash: string; account: Hex; output: string; until: number }
 const open = (): Last[] => { try { return (JSON.parse(localStorage.getItem(LAST) ?? "[]") as Last[]) ?? []; } catch { return []; } };
 const save = (list: Last[]) => { try { localStorage.setItem(LAST, JSON.stringify(list)); } catch { /* private window */ } };
 const forget = (hash: string) => save(open().filter((l) => l.hash !== hash));
+/** Tells the counter about a swap that went through. The site checks it on Ethereum. It is only for fun, so a failure is silent. */
+const count = (hash: string) => fetch("/api/click", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hash }) }).then(() => {}, () => {});
 /** A swap that was sent earlier, in any tab, also before a reload. It must be settled before a new one. */
 export async function lastSwap(): Promise<{ got: bigint; token: string } | null> {
   if (open().length) await connect(false); // the wallet must look on Ethereum
@@ -43,6 +45,7 @@ export async function lastSwap(): Promise<{ got: bigint; token: string } | null>
     // After its deadline, with ten minutes to spare, the router would refuse the swap, so it cannot happen any more.
     if (!receipt && Date.now() / 1000 < last.until + 600) throw new WalletError("your last swap still waits for Ethereum. look in your wallet, and try again in a minute.");
     forget(last.hash);
+    if (receipt?.status === "0x1") await count(last.hash);
     if (receipt?.status === "0x1") return { got: arrived(receipt, last.output, last.account), token: last.output };
   }
   return null;
@@ -77,5 +80,6 @@ export async function swap(token: string, sell: boolean, amount: bigint, seen: b
   let hash = "";
   const receipt = await sent([{ from: account, to: ROUTER, data }], (h) => { hash = h; save([...open(), { hash, account, output, until }]); });
   forget(hash);
+  await count(hash);
   return arrived(receipt, output, account);
 }

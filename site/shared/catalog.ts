@@ -46,6 +46,7 @@ export const ADDS: Add[] = [
 export const openAdds = (season: Season | null | undefined, now: number) => ADDS.filter((a) => a.id !== "christmas-tree" || (!!season?.tree.open && season.tree.closesAt > now));
 /** The owner's choice of 2026-12-24: donations go to the wallet that already pays for the site's swarm orders. */
 export const DONATE = "0xc3F59E5dD9e8D8a74631c0ea68E38fD49FF1b04b";
+export const SWARM = "https://imd.fun/";
 export const PLAY_HOST = "https://do-it-for-imd-play.swarmderby.workers.dev";
 /** The same Worker again for the games with a wallet, so that no other game shares their address. */
 export const PAY_HOST = "https://do-it-for-imd-pay.swarmderby.workers.dev";
