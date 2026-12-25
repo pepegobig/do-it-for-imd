@@ -26,10 +26,23 @@ export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, le
 }
 
 const SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"; // Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)
+/** One pool on the way of a longer swap: the coin that comes out of it, and its settings. ETH is the zero address. */
+export interface Hop { intermediateCurrency: Hex; fee: number; tickSpacing: number; hooks: Hex; hookData: Hex }
+const HOP = "struct Hop { address intermediateCurrency; uint24 fee; int24 tickSpacing; address hooks; bytes hookData; }";
+const pathAbi = parseAbi([HOP, "struct Ask { address exactCurrency; Hop[] path; uint128 exactAmount; }", "function quoteExactInput(Ask params) returns (uint256 amountOut, uint256 gasEstimate)"]);
+export const pathQuoteCall = (from: Hex, path: Hop[], exactAmount: bigint) => encodeFunctionData({ abi: pathAbi, functionName: "quoteExactInput", args: [{ exactCurrency: from, path, exactAmount }] });
+export const pathQuoteAnswer = (data: Hex) => decodeFunctionResult({ abi: pathAbi, functionName: "quoteExactInput", data })[0];
+/** One exact-input swap through several pools. It brings at least `least` or it fails. */
+export function pathCall(from: Hex, path: Hop[], amountIn: bigint, amountOutMinimum: bigint, deadline: bigint): Hex {
+  const pair = parseAbiParameters("address, uint256"), to = path.at(-1)!.intermediateCurrency;
+  const swap = encodeAbiParameters(parseAbiParameters(["Swap s", "struct Swap { address currencyIn; Hop[] path; uint128 amountIn; uint128 amountOutMinimum; }", HOP]), [{ currencyIn: from, path, amountIn, amountOutMinimum }]);
+  const v4 = encodeAbiParameters(parseAbiParameters("bytes, bytes[]"), ["0x070c0f", [swap, encodeAbiParameters(pair, [from, amountIn]), encodeAbiParameters(pair, [to, amountOutMinimum])]]); // SWAP_EXACT_IN, SETTLE_ALL, TAKE_ALL
+  return encodeFunctionData({ abi, functionName: "execute", args: ["0x10", [v4], deadline] });
+}
 /** True when the transaction went through and swapped in the pool `id`. */
 export const swappedIn = ({ status, logs }: Receipt, id: string, manager: string) =>
   status === "0x1" && logs.some((l) => l.address.toLowerCase() === manager && l.topics[0] === SWAP && l.topics[1]?.toLowerCase() === id);
-const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+export const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 export interface Receipt { status: string; blockNumber: string; logs: { address: string; topics: string[]; data: string }[] }
 /** How much of `token` a transaction brought to `who`. It is in the receipt, so nothing after a confirmed swap can make it look like a failure. */
 export const arrived = ({ logs }: Receipt, token: string, who: string) =>

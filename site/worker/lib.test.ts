@@ -227,3 +227,12 @@ test("only a swap in our pool that went through counts", () => {
   assert.equal(is("0x1", { topics: [swap, "0x" + "1".repeat(64), "0x0"] }), false);
   assert.equal(is("0x1", { address: "0x" + "1".repeat(40) }), false);
 });
+import { change } from "../wallet/fees.mts";
+import { DONATE } from "../shared/catalog.ts";
+import { LAUNCH_FACTORY } from "../shared/token.ts";
+test("the ledger of the 1% adds what the factory sends and takes off what buys IMD, and nothing else", () => {
+  const T = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", pad = (a: string) => "0x" + a.slice(2).toLowerCase().padStart(64, "0"), someone = "0x" + "7".repeat(40);
+  const log = (from: string, to: string, n: number) => ({ topics: [T, pad(from), pad(to)], data: "0x" + n.toString(16) });
+  assert.equal(change([log(LAUNCH_FACTORY, DONATE, 50), log(DONATE, POOL_MANAGER, 30)]), 20n);
+  assert.equal(change([log(someone, DONATE, 1000), log(DONATE, someone, 5), log(LAUNCH_FACTORY, someone, 7)]), 0n); // a donation is not a fee
+});

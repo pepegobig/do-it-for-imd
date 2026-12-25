@@ -19,7 +19,7 @@ export const brief = (v: string | null | undefined) => { const n = Number(v); re
 function Donate({ state }: { state: State | undefined }) {
   return (
     <section className="donate" aria-labelledby="donate">
-      <p className="line"><b id="donate">Too lazy to play?</b><span>Then at least donate so others can play.</span></p>
+      <p className="line"><b id="donate">No time to play?</b><span>Donate so others can play.</span></p>
       <ul>
         {([["IMD", state?.pool?.total], ["imdUSD", state?.pool?.imdusd], ["ETH", state?.pool?.eth], ["DOITFORIMD", state?.pool?.token]] as const).map(([token, have]) => <li key={token}><b>{brief(have)}</b> {token === "imdUSD" ? <a href={BUY_IMDUSD} target="_blank" rel="noopener" title="Buy imdUSD">imdUSD</a> : token}</li>)}
       </ul>

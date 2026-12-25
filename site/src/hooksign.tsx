@@ -71,13 +71,13 @@ export function HookSign() {
           {about !== null && <span>≈ {nice(about)}</span>}
           <button type="button" className="gratis" onClick={() => void pressFree()} disabled={busy} title="No wallet needed. The donations pay.">click this button, its FREE!</button>
         </p>
-        <p className="small" role="status">{note ? <em key={note}>{note} {link && <a href={link} target="_blank" rel="noopener">see it on Etherscan</a>}</em> : <>literally all you have to do is click this button. the free one swaps the pot's coins, not yours. <button type="button" className="ask" popoverTarget="why">what does it do?</button> · <a href={BUY_IMDUSD} target="_blank" rel="noopener">get imdUSD</a> · <a href={`https://etherscan.io/token/${TOKEN}`} target="_blank" rel="noopener">real contract {TOKEN.slice(0, 6)}…{TOKEN.slice(-4)}</a> <a className="chart" href={CHART} target="_blank" rel="noopener" title="Chart on Dexscreener"><img src="/dexscreener.webp" alt="Chart on Dexscreener" width={16} height={19} /></a></>}</p>
+        <p className="small" role="status">{note ? <em key={note}>{note} {link && <a href={link} target="_blank" rel="noopener">see it on Etherscan</a>}</em> : <>literally all you have to do is click this button. 1% of your own swaps lets other retarded pepes play. <button type="button" className="ask" popoverTarget="why">what does it do?</button> · <a href={BUY_IMDUSD} target="_blank" rel="noopener">get imdUSD</a> · <a href={`https://etherscan.io/token/${TOKEN}`} target="_blank" rel="noopener">real contract {TOKEN.slice(0, 6)}…{TOKEN.slice(-4)}</a> <a className="chart" href={CHART} target="_blank" rel="noopener" title="Chart on Dexscreener"><img src="/dexscreener.webp" alt="Chart on Dexscreener" width={16} height={19} /></a></>}</p>
       </div>
       <div id="why" className="more" popover="auto" role="dialog" aria-labelledby="why-title">
         <div>
           <h2 id="why-title">What do the buttons do?</h2>
           <p><b>The yellow one is free.</b> It swaps coins from the donation pot, not yours. What it buys goes back into the pot, and you need no wallet. It earns nothing: it is there to try a real swap.</p>
-          <p><b>The pink one swaps your own coins.</b> You keep what you buy, and 1% goes into the pot.</p>
+          <p><b>The pink one swaps your own coins.</b> You keep what you get, and 1% goes into the pot. When you buy DOITFORIMD, that 1% buys IMD for new games.</p>
           <p><b>The pot lets people play for free.</b> Donations and that 1% fill it.</p>
           <p className="ends"><Link to="/how" className="button">How it all works</Link><button type="button" className="ghost" popoverTarget="why" popoverTargetAction="hide">Close</button></p>
         </div>
