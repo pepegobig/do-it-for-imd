@@ -10,7 +10,6 @@ export interface WalletRule {
 const IMD = "0xd34a99bc0f67ae1bbd63c660e6d0b0dd03e263b7";
 export const WALLET_RULES: Record<string, WalletRule> = {
   "swarm-derby": { chain: 4663, contracts: ["0x53d9aa0b925c5148bcc5f98f394872687f4c831c", "0x9794943b691c76be4247f252adc920d9c33ee8ca"], tokens: ["0x5f7bb59365ce557c26dbcaa4ee9d39a4b95b7127"], gift: 2_000_000_000_000_000n },
-  "pepes-armed": { chain: 1, contracts: [], tokens: [] }, // reads balances only
   swarmvent: { chain: 1, contracts: ["0xa6c835f3791bea91820267155e1291b752128376"], tokens: [IMD] },
   changeme: { chain: 1, contracts: ["0x23356e4960e00314949049ecf4651bd284294639"], tokens: [IMD] },
   "christmas-tree": { chain: 1, contracts: ["0xb17540eb2fb03ef710107b5815162463ff017c1f"], tokens: [] },

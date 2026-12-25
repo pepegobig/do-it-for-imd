@@ -1,6 +1,6 @@
 // The calls for one swap in a Uniswap v4 pool: the quoter's question and the Universal Router's transaction. The page uses them for a
 // visitor's wallet (../src/swap.ts) and the Worker for the free swaps (../worker/purse.ts).
-import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem/utils";
+import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, keccak256, pad, parseAbi, parseAbiParameters } from "viem/utils";
 import type { PoolKey } from "./token.ts";
 
 export type Hex = `0x${string}`;
@@ -11,15 +11,22 @@ export const abi = parseAbi([
   "function balanceOf(address) view returns (uint256)", "function allowance(address, address) view returns (uint256)", "function approve(address, uint256) returns (bool)", "function transfer(address, uint256) returns (bool)",
   "function execute(bytes commands, bytes[] inputs, uint256 deadline) payable",
 ]);
-export const quoteCall = (poolKey: PoolKey, zeroForOne: boolean, exactAmount: bigint) => encodeFunctionData({ abi, functionName: "quoteExactInputSingle", args: [{ poolKey, zeroForOne, exactAmount, hookData: "0x" }] });
+export const quoteCall = (poolKey: PoolKey, zeroForOne: boolean, exactAmount: bigint, hookData: Hex = "0x") => encodeFunctionData({ abi, functionName: "quoteExactInputSingle", args: [{ poolKey, zeroForOne, exactAmount, hookData }] });
 export const quoteAnswer = (data: Hex) => decodeFunctionResult({ abi, functionName: "quoteExactInputSingle", data })[0];
 export const balanceCall = (who: string) => encodeFunctionData({ abi, functionName: "balanceOf", args: [who as Hex] });
 
+/** What the arcade's hook learns about a swap: who plays. It is only for the event, and gives no rights. */
+export const playerData = (who: Hex): Hex => pad(who, { size: 32 });
+const gamesAbi = parseAbi(["function games(bytes32) view returns (uint128 prizes, uint128 donations, uint64 swaps)"]);
+/** What the swaps of a game brought: asks the hook contract about the game's pool. */
+export const brought = (key: PoolKey): Hex => encodeFunctionData({ abi: gamesAbi, functionName: "games", args: [keccak256(encodeAbiParameters(parseAbiParameters("address, address, uint24, int24, address"), [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]))] });
+export const broughtAnswer = (data: Hex) => { const [prizes, donations, swaps] = decodeFunctionResult({ abi: gamesAbi, functionName: "games", data }); return { prizes, donations, swaps }; };
+
 /** One exact-input swap that settles all and takes all, after an optional Permit2 permit. It brings at least `least` or it fails. */
-export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, least: bigint, deadline: bigint, permit?: Hex): Hex {
+export function routerCall(key: PoolKey, zeroForOne: boolean, amount: bigint, least: bigint, deadline: bigint, permit?: Hex, hookData: Hex = "0x"): Hex {
   const [input, output] = zeroForOne ? [key.currency0, key.currency1] : [key.currency1, key.currency0], pair = parseAbiParameters("address, uint256");
   const swap = encodeAbiParameters(parseAbiParameters(["Swap s", "struct Swap { PoolKey poolKey; bool zeroForOne; uint128 amountIn; uint128 amountOutMinimum; bytes hookData; }", KEY]),
-    [{ poolKey: key, zeroForOne, amountIn: amount, amountOutMinimum: least, hookData: "0x" }]);
+    [{ poolKey: key, zeroForOne, amountIn: amount, amountOutMinimum: least, hookData }]);
   const v4 = encodeAbiParameters(parseAbiParameters("bytes, bytes[]"), ["0x060c0f", [swap, encodeAbiParameters(pair, [input, amount]), encodeAbiParameters(pair, [output, least])]]); // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL
   // PERMIT2_PERMIT, V4_SWAP. The permit may fail (0x80): when somebody else sent it first, it is already in force.
   return encodeFunctionData({ abi, functionName: "execute", args: permit ? ["0x8a10", [permit, v4], deadline] : ["0x10", [v4], deadline] });

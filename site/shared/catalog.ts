@@ -2,8 +2,8 @@
 import { FOUND } from "./found.ts";
 import { CODE } from "./code.ts";
 import { BUILT } from "./dates.ts";
-import { ruleText } from "./earn.ts";
-import type { Made, Season } from "./types.ts";
+import { OWN_RULES, ruleText } from "./earn.ts";
+import type { Made, Season, State } from "./types.ts";
 
 export interface Game {
   id: string;
@@ -25,7 +25,7 @@ export interface Game {
   added?: string; // YYYY-MM-DD, when the swarm first published it. Unknown for a few
   job?: string; // made: the IMD order that built it
   site?: string; // made: the page of a hook game, for a test wallet
-  earn?: Made["earn"]; // made: play to earn
+  earn?: Made["earn"]; // made, and the owner's own: play to earn
 }
 /** Games that anybody can add something to today, by name. */
 export interface Add {
@@ -92,9 +92,9 @@ const FIXED: Game[] = [
   live("among-squeeks", "Among Squeeks", "Find the traitor among the hamsters, alone or with friends.", "https://among-squeeks.imd.site/"),
   paid("swarmvent", "Swarmvent Calendar", "24 doors of Christmas art, made by the swarm from everybody's words.", "https://swarmvent.imd.site/", "Looking is free. All 24 doors have their words."),
   {
-    id: "pepes-armed", kind: "ours", name: "Pepes Armed With AI", line: "Climb the hot dogs, raid the fridge and roll for the jackpot.",
-    controls: "Arrow keys move and jump. Hold Space at the fridge to aim, and release.",
-    money: "Free to play with pretend balances. If you connect a wallet, the game only reads it. Best on a computer.",
+    id: "pepes-armed", kind: "ours", name: "Pepes Armed With AI", line: "Raid the fridge, climb the pizza tower and eat the slices that pay.",
+    controls: "Arrow keys move and jump. Space strikes, aims and flies. C cashes out. Best on a computer.",
+    money: "Free to play. A slice pays 50, 250 or 1,000 $DOITFORIMD from the pot, while it lasts. Nobody pays to win.", earn: OWN_RULES["pepes-armed"]!,
     art: "/art/pepes.webp", source: "https://github.com/pepegobig/pepes-armed-with-ai",
   },
   live("frog-blast", "Frog Blast", "Drop bombs in a garden maze and be the last frog standing.", "https://frog-blast-garden-bomb-arena.imd.site/"),
@@ -140,13 +140,14 @@ export const CATALOG: Game[] = FIXED.map((g) => ({ ...g, ...(BUILT[g.id] ? { add
 export const GAME_IDS = CATALOG.map((g) => g.id);
 export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */
-export function withMade(made: Made[]): Game[] {
+export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
     id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : m.kind === "hook" ? "A player's game with a v4 hook, on a test network." : "A player's idea, built by the IMD swarm.",
     controls: "Follow the keys shown in the game.", money: m.kind === "hook" ? "Free to play. Test money only." : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.` : "Free to play. No wallet needed.", ...(m.earn ? { earn: m.earn } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}), ...(m.site ? { site: m.site } : {}),
   }));
-  return [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];
+  const fixed = CATALOG.map((g) => (g.earn && pots[g.id] ? { ...g, earn: { ...g.earn, ...pots[g.id] } } : g));
+  return [...fixed.slice(0, 4), ...fresh, ...fixed.slice(4)];
 }
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). A hook game is a release, so it cannot. */
 export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || !!g.code || (g.kind === "made" && !g.id.startsWith("w-"));

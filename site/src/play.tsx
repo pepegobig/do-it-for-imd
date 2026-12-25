@@ -7,6 +7,8 @@ import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.t
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
 import { Earn } from "./earn.tsx";
+import { GameSwap } from "./gameswap.tsx";
+import { gamePool } from "../shared/token.ts";
 import { lendWallet } from "./bridge.ts";
 import { needMore } from "./more.tsx";
 import { NotFound } from "./main.tsx";
@@ -152,7 +154,8 @@ export function Play() {
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
         {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
-        {game.earn && game.job && <Earn key={game.id} job={game.job} rule={game.earn} restarts={round} />}
+        {game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!gamePool(game.id)} />}
+        {gamePool(game.id) && <GameSwap key={`swap ${game.id}`} game={game} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}

@@ -178,7 +178,7 @@ export function Made() {
   if (data.playable) return (
     <div className="player">
       <h1 className="sr">{title}</h1>
-      <div className="stage"><Frame url={`${MADE_HOST}/made/${job}/`} title={title} kind="made" />{data.earn && <Earn key={job} job={job} rule={listed?.earn ?? data.earn} />}</div>
+      <div className="stage"><Frame url={`${MADE_HOST}/made/${job}/`} title={title} kind="made" />{data.earn && <Earn key={job} job={job} rule={listed?.earn ?? data.earn} host={MADE_HOST} />}</div>
       <p className="made-bar">
         <Link to="/">Do It For IMD</Link><span>New from the swarm. Nobody has reviewed this game yet.</span>
         {data.remix ? <Link to="/remix/$game" params={{ game: job }}>Remix it</Link> : data.site ? <a href={data.site} target="_blank" rel="noopener">Play with a test wallet on its own site</a> : <Link to="/make">Make your own</Link>}

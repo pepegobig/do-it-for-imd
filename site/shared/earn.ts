@@ -10,10 +10,18 @@ export const SENT_MOST = 10_000; // in one payment. The rest goes with the next 
 const PACE = { coin: 2, task: 0.5 };
 
 /** What a game pays, in whole DOITFORIMD. 0: the game does not have this one. */
-export interface Rule { coin: number; task: number }
-export const LIMIT: Record<keyof Rule, { most: number; usual: number }> = { coin: { most: 100, usual: 10 }, task: { most: 500, usual: 50 } };
-const fits = (kind: keyof Rule, n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= LIMIT[kind].most;
+export interface Rule { coin: number; task: number; says?: string; short?: string }
+type Kind = "coin" | "task";
+export const LIMIT: Record<Kind, { most: number; usual: number }> = { coin: { most: 100, usual: 10 }, task: { most: 500, usual: 50 } };
+const fits = (kind: Kind, n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= LIMIT[kind].most;
 export const isRule = (v: { coin?: unknown; task?: unknown }): v is Rule => fits("coin", v.coin) && fits("task", v.task) && v.coin + v.task > 0;
+
+/** The owner's own games that pay. Their code is ours, so it says itself what counts as a coin or a task, and `says` tells the player. */
+export const OWN_RULES: Record<string, Rule> = {
+  // games/pepes-armed: the terrace slice is one coin, the VIP slice one task, the golden slice at the top four tasks. The climb is
+  // skill only: no dice, no entry fee, and a swap wins nothing.
+  "pepes-armed": { coin: 50, task: 250, says: "50 $DOITFORIMD for the terrace slice, 250 for the VIP slice or 1,000 for the golden slice", short: "up to 1,000 per climb" },
+};
 
 /** The line in the order that says what the game pays. The order is public at IMD, and only our Worker writes this line, because a
  *  visitor's text has no line breaks. So the finished game's rule is read from its order. */
@@ -24,7 +32,10 @@ export function ruleIn(objective: string | undefined): Rule | null {
   return rule && isRule(rule) ? rule : null;
 }
 /** "10 DOITFORIMD for each coin and 50 for each task" */
-export const ruleText = (r: Rule) => [r.coin && `${r.coin} $DOITFORIMD for each coin`, r.task && `${r.task}${r.coin ? "" : " $DOITFORIMD"} for each task`].filter(Boolean).join(" and ");
+export const ruleText = (r: Rule) => r.says ?? [r.coin && `${r.coin} $DOITFORIMD for each coin`, r.task && `${r.task}${r.coin ? "" : " $DOITFORIMD"} for each task`].filter(Boolean).join(" and ");
+
+/** "10 per coin, 50 per task", for the pictures. */
+export const ruleShort = (r: Rule) => r.short ?? [r.coin && `${r.coin} per coin`, r.task && `${r.task} per task`].filter(Boolean).join(", ");
 
 /** 0x12ab…cd34 */
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`.toLowerCase();

@@ -12,8 +12,8 @@ import { needMore } from "./more.tsx";
 const SAYS = ["that's the whole game.", "again? respect.", "you are very good at this.", "professional button clicker."];
 const ONE = 10n ** 18n;
 /** "1.5" -> units of 10^-18, or null when it is not a positive amount. */
-const units = (v: string) => { const m = /^(\d{1,12})(?:\.(\d{1,18}))?$/.exec(v.trim()); const n = m ? BigInt(m[1]!) * ONE + BigInt((m[2] ?? "").padEnd(18, "0")) : 0n; return n > 0n ? n : null; };
-const nice = (v: bigint) => { const n = Number(v) / 1e18; return n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : n >= 1 ? 2 : 4 }); };
+export const units = (v: string) => { const m = /^(\d{1,12})(?:\.(\d{1,18}))?$/.exec(v.trim()); const n = m ? BigInt(m[1]!) * ONE + BigInt((m[2] ?? "").padEnd(18, "0")) : 0n; return n > 0n ? n : null; };
+export const nice = (v: bigint) => { const n = Number(v) / 1e18; return n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : n >= 1 ? 2 : 4 }); };
 
 export function HookSign() {
   const state = useArcade(), client = useQueryClient();

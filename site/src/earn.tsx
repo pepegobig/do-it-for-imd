@@ -2,10 +2,9 @@
 // "task" and "end" (PLAY_TO_EARN in ../../play/shared.js). The Worker counts again, within shared/earn.ts, and pays.
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { MADE_HOST } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, isRule, LEAST_SENT, LIMIT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
 import type { Earned } from "../shared/types.ts";
-import { count } from "./arcade.tsx";
+import { count, useArcade } from "./arcade.tsx";
 import { ask } from "./wallet.ts";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -61,10 +60,12 @@ async function post<T>(path: string, body: unknown): Promise<T | { problem: stri
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 interface Round { id: Promise<string | null>; name: string | null; coins: number; tasks: number }
 
+export const gameFrame = () => document.querySelector<HTMLIFrameElement>(".stage iframe")?.contentWindow ?? null;
+
 /** Asks for an address, counts what the game reports, and has the tokens sent when a round ends. `restarts` changes when the
- *  visitor restarts the game. */
-export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { given?: number }; restarts?: number }) {
-  const client = useQueryClient();
+ *  visitor restarts the game. `host` is the game's own address: only messages from there count, and only that page hears the pot. */
+export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: string; rule: Rule & { given?: number; budget?: number }; host: string; restarts?: number; swaps?: boolean }) {
+  const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = Math.max(0, (rule.budget ?? BUDGET) - (rule.given ?? 0));
   const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null);
   const round = useRef<Round | null>(null), turn = useRef(0);
@@ -89,6 +90,7 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
       try {
         const out = await post<Earned>("/api/earn/end", { round: id, coins: r.coins, tasks: r.tasks });
         if ("problem" in out) return say(out.problem);
+        tell({ arcade: "paid", earned: out.earned });
         void client.invalidateQueries({ queryKey: ["state"] });
         const most = out.limit === "day" ? ` You reached the ${n(DAY_MOST)} of today in this game.` : out.limit === "game" ? " This game has now given away all it had." : "";
         if (out.sent) return say(`${out.sent.sure ? "Sent" : "On its way:"} ${n(out.sent.paid ?? out.earned)} $DOITFORIMD to ${short(address)}.${most}`, out.sent.hash);
@@ -99,13 +101,19 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
     say("The connection broke before we heard the end. If the round arrived, your tokens come by themselves.");
   }
 
-  const now = useRef({ begin, finish, address, mode });
-  now.current = { begin, finish, address, mode };
+  const origin = new URL(host).origin;
+  /** A game that asks hears how much its pot holds and if this player earns (games/pepes-armed shows it on its signs). */
+  const tell = (m: object) => gameFrame()?.postMessage(m, origin);
+  const tellState = () => tell({ arcade: "state", pot, per: Number(per ?? 0), earning: mode === "on", swaps });
+  useEffect(tellState, [pot, per, mode, swaps]);
+  const now = useRef({ begin, finish, address, mode, tellState });
+  now.current = { begin, finish, address, mode, tellState };
   useEffect(() => {
-    const host = new URL(MADE_HOST).origin;
     const hear = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== gameFrame()) return;
       const said = (e.data as { playToEarn?: string; n?: number } | null)?.playToEarn, here = now.current;
-      if (!said || e.origin !== host || here.mode !== "on" || e.source !== document.querySelector<HTMLIFrameElement>(".stage iframe")?.contentWindow) return;
+      if ((e.data as { arcade?: string } | null)?.arcade === "hello") return here.tellState();
+      if (!said || here.mode !== "on") return;
       if (said === "end") return void here.finish();
       if (said === "start") { void here.finish(); if (!round.current) here.begin(here.address); return; }
       if (said !== "coin" && said !== "task") return;
@@ -125,7 +133,7 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
   }, []);
   useEffect(() => { void now.current.finish(); }, [restarts]);
 
-  const back = () => document.querySelector<HTMLIFrameElement>(".stage iframe")?.contentWindow?.focus();
+  const back = () => gameFrame()?.focus();
   async function join(e: FormEvent) {
     e.preventDefault();
     const to = address.trim();
@@ -161,7 +169,7 @@ export function Earn({ job, rule, restarts = 0 }: { job: string; rule: Rule & { 
             {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Load my wallet address</button>}
             {error && <p className="error" role="alert">{error}</p>}
             <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : "Play and earn"}</button><button type="button" className="button plain" onClick={() => { setMode("off"); round.current = null; back(); }}>Just play</button></div>
-            <p className="soft">Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(Math.max(0, BUDGET - (rule.given ?? 0)))} left to give.</p>
+            <p className="soft">Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(pot)} left to give.</p>
           </form>
         </div>
       )}

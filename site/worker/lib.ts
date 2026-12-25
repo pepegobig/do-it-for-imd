@@ -5,7 +5,6 @@ import type { OwnGame } from "../shared/types.ts";
 export const UPSTREAM: Record<OwnGame, string> = {
   "feed-squeek": "https://feed-squeek.imd.site",
   "swarm-derby": "https://swarm-derby.sites.imd.fun",
-  "pepes-armed": "https://pepes-armed.sites.imd.fun",
 };
 const isOwn = (v: unknown): v is OwnGame => typeof v === "string" && Object.hasOwn(UPSTREAM, v);
 
@@ -19,7 +18,7 @@ export function upstreamUrl(pathname: string, search = ""): string | null {
 }
 
 const FRAMED_BY = "frame-ancestors 'self' https://do-it-for-imd.swarmderby.workers.dev http://localhost:* http://172.17.0.1:*";
-/** The upstream policy with two changes: the arcade may frame the page, and the page may frame its own files (Pepes does). */
+/** The upstream policy with two changes: the arcade may frame the page, and the page may frame its own files. */
 export function framePolicy(csp: string | null): string {
   const rest = (csp ?? "").split(";").map((d) => d.trim()).filter((d) => d && !/^frame-ancestors\b/i.test(d))
     .map((d) => (/^frame-src\b/i.test(d) && !d.includes("'self'") ? `${d} 'self'` : d));

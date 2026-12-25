@@ -23,6 +23,13 @@ export function poolOf(token: string): PoolKey {
   return { currency0, currency1, fee: 12_500, tickSpacing: 60, hooks: "0x784ff9a3ac5d88a30bfff6f7f2a270161fbe6000" };
 }
 
+/** The arcade's one hook contract (../../hook/src/ArcadeHook.sol), or null while it is not on Ethereum. Each game has a pool of its own
+ *  there, and the pool's tick spacing is the game's number. The hook makes each swap in the pool above. */
+export const HOOK: `0x${string}` | null = null;
+export const HOOK_GAMES: Record<string, number> = { "pepes-armed": 1 };
+/** The pool of a game, or null when it cannot swap yet. */
+export const gamePool = (game: string): PoolKey | null => (HOOK && HOOK_GAMES[game] ? { ...poolOf(TOKEN), fee: 0, tickSpacing: HOOK_GAMES[game]!, hooks: HOOK } : null);
+
 /** Games with a hook wait for the audited contract (../../hook), because there is no test network any more (the owner, 2026-12-25). */
 export const HOOKS_OPEN = false;
 /** What a game with a v4 hook takes of each swap, in hundredths of a percent (the owner, 2026-12-25): for the prize pot of the game, and for the

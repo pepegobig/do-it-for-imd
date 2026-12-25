@@ -1,12 +1,16 @@
-// Shows the owner's games: /g/<game>/ passes on the live page of a game, because their own hosts refuse frames. This code runs as two
-// Workers, away from the page that takes payments: wrangler.own.jsonc for Feed Squeek and Pepes, and wrangler.derby.jsonc for
-// Swarm Derby alone, because that game keeps the key of a player's quick-swing wallet in the browser. GAMES names what a Worker shows.
+// Shows the owner's games under /g/<game>/. Pepes Armed With AI is a page of ours (../../games), served from here. The others are live
+// pages that this code passes on, because their own hosts refuse frames. It runs as two Workers, away from the page that takes
+// payments: wrangler.own.jsonc for Feed Squeek and Pepes, and wrangler.derby.jsonc for Swarm Derby alone, because that game keeps the
+// key of a player's quick-swing wallet in the browser. GAMES names what a Worker shows.
 // A game that uses a wallet gets the arcade's wallet (shared/bridge-client.ts), so the player connects once for all games.
 import { BRIDGE } from "../shared/bridge-client.ts";
 import { WALLET_RULES } from "../shared/wallet-rules.ts";
 import { framePolicy, upstreamUrl } from "./lib.ts";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+/** Games in ../../games. They need nothing but their own files. */
+const HERE = ["pepes-armed"];
+const ALONE = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 
 export default {
   async fetch(request, env) {
@@ -15,6 +19,14 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405);
     if (/^\/g\/[a-z-]+$/.test(url.pathname)) return Response.redirect(`${url.origin}${url.pathname}/${url.search}`, 302);
     if (request.headers.get("sec-fetch-dest") === "document") return Response.redirect(`https://do-it-for-imd.swarmderby.workers.dev/play/${game}`, 302); // a direct visit goes to the arcade
+    if (HERE.includes(game) && env.ASSETS) {
+      const r = await env.ASSETS.fetch(new Request(url.origin + url.pathname.slice(2), { method: request.method }));
+      if (r.status !== 200) return text("Not found", 404);
+      const headers = new Headers(r.headers);
+      headers.set("content-security-policy", framePolicy(ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
+      headers.set("cache-control", "public, max-age=120");
+      return new Response(r.body, { status: 200, headers });
+    }
     const target = upstreamUrl(url.pathname, url.search);
     if (!target) return text("Not found", 404);
     const range = request.headers.get("range");
@@ -37,4 +49,4 @@ export default {
     const response = new Response(r.body, { status: r.status, headers });
     return page ? new HTMLRewriter().on("head", { element: (e) => { e.prepend(BRIDGE, { html: true }); } }).transform(response) : response;
   },
-} satisfies ExportedHandler<{ GAMES: string }>;
+} satisfies ExportedHandler<{ GAMES: string; ASSETS?: Fetcher }>;

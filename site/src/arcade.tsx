@@ -52,8 +52,8 @@ export const useArcade = () =>
 
 /** All games, with the finished games of visitors. */
 export function useGames(): Game[] {
-  const made = useArcade()?.made;
-  return useMemo(() => (made?.length ? withMade(made) : CATALOG), [made]);
+  const state = useArcade(), made = state?.made, pots = state?.pots;
+  return useMemo(() => (made ? withMade(made, pots) : CATALOG), [made, pots]);
 }
 
 const Playing = createContext<(game: string | null) => void>(() => {});

@@ -1,7 +1,7 @@
 // Swaps imdUSD and DOITFORIMD in their Uniswap v4 pool, from the visitor's wallet through Uniswap's Universal Router. The router
 // may take exactly this swap's amount, by a Permit2 signature that ends after 20 minutes. Loaded only when somebody swaps.
 import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem/utils";
-import { abi, arrived, balanceCall, type Hex, quoteAnswer, quoteCall, type Receipt, routerCall } from "../shared/uniswap.ts";
+import { abi, arrived, balanceCall, type Hex, playerData, quoteAnswer, quoteCall, type Receipt, routerCall } from "../shared/uniswap.ts";
 import { IMDUSD, type PoolKey, poolOf, QUOTER, ROUTER } from "../shared/token.ts";
 import { PERMIT2, WalletError } from "../shared/x402.ts";
 import { ask, connect, sent } from "./wallet.ts";
@@ -13,7 +13,7 @@ const APPROVE_TIMES = 20n; // one approval covers this many swaps of the same si
 const call = (to: string, data: Hex, from?: string) => ask<Hex>("eth_call", [{ to, data, ...(from ? { from } : {}) }, "latest"]);
 const balanceOf = async (token: string, who: Hex) => decodeFunctionResult({ abi, functionName: "balanceOf", data: await call(token, balanceCall(who)) });
 
-const quote = async (key: PoolKey, zeroForOne: boolean, amount: bigint) => quoteAnswer(await call(QUOTER, quoteCall(key, zeroForOne, amount)));
+export const quote = async (key: PoolKey, zeroForOne: boolean, amount: bigint) => quoteAnswer(await call(QUOTER, quoteCall(key, zeroForOne, amount)));
 /** The router's first command: Permit2 lets it take exactly this swap's amount. */
 const permitInput = (token: string, amount: bigint, until: number, nonce: number, signature: Hex) =>
   encodeAbiParameters(parseAbiParameters(["Permit p, bytes signature", "struct Details { address token; uint160 amount; uint48 expiration; uint48 nonce; }", "struct Permit { Details details; address spender; uint256 sigDeadline; }"]),
@@ -55,9 +55,9 @@ export async function lastSwap(): Promise<{ got: bigint; token: string } | null>
 export class PriceMoved extends WalletError { readonly now: bigint; constructor(now: bigint) { super("the price moved."); this.now = now; } }
 
 /** Swaps `amount` (18 decimals) and returns how much arrived. `seen` is the estimate on the page: the swap brings at least 97% of
- *  it, or of the pool's present answer when that is more, or it does not happen. `say` tells the visitor what the wallet asks for. */
-export async function swap(token: string, sell: boolean, amount: bigint, seen: bigint | null, say: (step: string) => void): Promise<bigint> {
-  const key = poolOf(token), [input, output, name] = sell ? [token, IMDUSD, "$DOITFORIMD"] : [IMDUSD, token, "imdUSD"], zeroForOne = key.currency0.toLowerCase() === input.toLowerCase();
+ *  it, or of the pool's present answer when that is more, or it does not happen. `say` tells the visitor what the wallet asks for. `game` is the pool of a game with the arcade's hook. */
+export async function swap(token: string, sell: boolean, amount: bigint, seen: bigint | null, say: (step: string) => void, game?: PoolKey): Promise<bigint> {
+  const key = game ?? poolOf(token), [input, output, name] = sell ? [token, IMDUSD, "$DOITFORIMD"] : [IMDUSD, token, "imdUSD"], zeroForOne = key.currency0.toLowerCase() === input.toLowerCase();
   say("open your wallet to connect");
   const account = (await connect(false)) as Hex;
   if ((await balanceOf(input, account)) < amount) throw new WalletError(`this wallet does not hold that much ${name} on Ethereum.`);
@@ -74,7 +74,7 @@ export async function swap(token: string, sell: boolean, amount: bigint, seen: b
   const until = Math.floor(Date.now() / 1000) + VALID_S;
   say("sign the swap in your wallet");
   const signature = await ask<Hex>("eth_signTypedData_v4", [account, JSON.stringify(permitMessage(input, amount, until, nonce, BigInt(until)))]);
-  const data = routerCall(key, zeroForOne, amount, least, BigInt(until), permitInput(input, amount, until, nonce, signature));
+  const data = routerCall(key, zeroForOne, amount, least, BigInt(until), permitInput(input, amount, until, nonce, signature), game ? playerData(account) : "0x");
   try { await call(ROUTER, data, account); } catch { throw new WalletError("the price moved while you signed, so nothing was swapped. please try again."); } // before it costs gas
   say("confirm the swap in your wallet, then wait for Ethereum");
   let hash = "";

@@ -8,9 +8,9 @@ import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
 import { readSeason } from "./season.ts";
 import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, outcome, type Pending, playerAddress, sendPrize, type Sent, swapDay } from "./purse.ts";
-import { readToken, type TokenNumbers } from "./token.ts";
+import { readPrizes, readToken, type TokenNumbers } from "./token.ts";
 import { EARLY, EARLY_FREE, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
-import { BUDGET, DAY_MOST, LEAST_SENT, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
+import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
@@ -34,7 +34,7 @@ const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after thi
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
 type Tab = { game: string | null; at: number; since: number; counted: number };
-interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
+interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; prizes?: Record<string, number>; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
 export interface Refusal { problem: string; status: number; coin?: string } // status 402: the donations have too little of this coin
 const zero = () => Object.fromEntries(GAME_IDS.map((g) => [g, 0])) as Record<string, number>;
 const log = (event: string, data: Record<string, unknown>) => console.log(JSON.stringify({ event, ...data }));
@@ -219,23 +219,27 @@ export class Arcade extends DurableObject<Env> {
 
   // ── play to earn (the limits are in shared/earn.ts) ──
   private given = (job: string) => this.ctx.storage.sql.exec<{ tokens: number }>("SELECT tokens FROM given WHERE job = ?", job).toArray()[0]?.tokens ?? 0;
+  /** What a game may give away in its life: the same start for every game, and what its own swaps brought (../../hook). */
+  private budget = (job: string) => BUDGET + (this.snapshot()?.prizes?.[job] ?? 0);
   /** What a player earned today in this game. One address counts together from everywhere, and so does one visitor with many addresses. */
   private today = (job: string, visitor: string, address: string) => this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(amount), 0) n FROM rounds WHERE job = ? AND at >= ? AND (visitor = ? OR address = ?)", job, dayOf(Date.now()) * 86_400_000, visitor, address).one().n;
   /** Tokens that wait for their payment. */
   private due = (address: string) => this.ctx.storage.sql.exec<{ n: number }>("SELECT COALESCE(SUM(amount), 0) n FROM rounds WHERE payout = '' AND address = ?", address).one().n;
   /** The rule of a finished play to earn game that the arcade lists. */
   ruleOf(job: string): Rule | null {
+    if (Object.hasOwn(OWN_RULES, job)) return OWN_RULES[job]!;
     const made = this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made WHERE job = ?", job).toArray()[0];
     return made ? (JSON.parse(made.game) as Made).earn ?? null : null;
   }
   /** Starts a round. Nobody starts one that cannot pay. */
   openRound(visitor: string, job: string, address: string, rule: Rule): { round: string; due: number } | Refusal {
     const sql = this.ctx.storage.sql, now = Date.now(), snap = this.snapshot();
-    if (this.given(job) >= BUDGET) return { problem: `This game gave away all of its ${BUDGET.toLocaleString("en-US")} $DOITFORIMD. You can still play it for fun.`, status: 409 };
+    if (this.given(job) >= this.budget(job)) return { problem: `This game gave away all of its ${this.budget(job).toLocaleString("en-US")} $DOITFORIMD. You can still play it for fun.`, status: 409 };
     if (this.today(job, visitor, address) >= DAY_MOST) return { problem: `You earned ${DAY_MOST.toLocaleString("en-US")} $DOITFORIMD in this game today, and that is the most for one day. You can still play it for fun.`, status: 409 };
     const no = snap?.pool && missing("prize", heldOf(snap.pool, snap.token?.held ?? null, this.unpaid()), snap.token?.per ?? null);
     if (no && !no.soon) return { problem: `The pot needs more ${shown(no.coin)} before this game can pay again. You can still play it for fun.`, status: 409 };
-    sql.exec("DELETE FROM rounds WHERE amount = 0 AND (at < ? OR (payout IS NULL AND job = ? AND visitor = ? AND address = ?))", now - ROUND_LASTS, job, visitor, address);
+    // The newest running round stays, because its end may still be on the way when the next one starts.
+    sql.exec("DELETE FROM rounds WHERE amount = 0 AND (at < ?1 OR (payout IS NULL AND job = ?2 AND visitor = ?3 AND address = ?4 AND id NOT IN (SELECT id FROM rounds WHERE payout IS NULL AND job = ?2 AND visitor = ?3 AND address = ?4 ORDER BY at DESC LIMIT 1)))", now - ROUND_LASTS, job, visitor, address);
     const round = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task) VALUES (?, ?, ?, ?, ?, ?, ?)", round, job, visitor, address, now, rule.coin, rule.task);
     return { round, due: this.due(address) };
@@ -247,7 +251,7 @@ export class Arcade extends DurableObject<Env> {
     if (!r) return { problem: "This round is too old, so it does not count any more. Play another one.", status: 404 };
     let limit: Earned["limit"] = null;
     if (r.payout === null) {
-      const full = worth(r, coins, tasks, (now - r.at) / 1000), left = BUDGET - this.given(r.job), today = DAY_MOST - this.today(r.job, r.visitor, r.address);
+      const full = worth(r, coins, tasks, (now - r.at) / 1000), left = this.budget(r.job) - this.given(r.job), today = DAY_MOST - this.today(r.job, r.visitor, r.address);
       r.amount = Math.max(0, Math.min(full, left, today)); r.payout = "";
       if (full > r.amount || Math.min(left, today) === r.amount) limit = left <= today ? "game" : "day";
       sql.exec("UPDATE rounds SET amount = ?, payout = '' WHERE id = ?", r.amount, round);
@@ -427,7 +431,7 @@ export class Arcade extends DurableObject<Env> {
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
     return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made: this.madeGames(),
-      tokensPerImdusd: snap?.token?.per ?? null,
+      tokensPerImdusd: snap?.token?.per ?? null, pots: Object.fromEntries(Object.keys(OWN_RULES).map((id) => [id, { given: this.given(id), budget: this.budget(id) }])),
       pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
 
@@ -450,7 +454,7 @@ export class Arcade extends DurableObject<Env> {
     const keep = async <T>(name: string, get: () => Promise<T>, was: T): Promise<T> => {
       try { return await get(); } catch (e) { log("source_failed", { source: name, error: String(e) }); return was; }
     };
-    const [derby, season, pool, gifts, token, levels, parks, orders] = await Promise.all([
+    const [derby, season, pool, gifts, token, prizes, levels, parks, orders] = await Promise.all([
       keep("derby", async () => {
         const known = kv.get<Totals>("totals") ?? COUNTED;
         const counted = now - (kv.get<number>("countedAt") ?? 0) > COUNT_MS ? await keep("turns", () => addTurns(known), known) : known;
@@ -461,6 +465,7 @@ export class Arcade extends DurableObject<Env> {
       keep("pool", () => readPool(this.env.FREE_WALLET), old?.pool ?? null),
       keep("gifts", readRobinhoodGifts, old?.gifts ?? "0"),
       keep("token", () => readToken(old?.token ?? null), old?.token ?? null),
+      keep("prizes", readPrizes, old?.prizes ?? {}),
       keep("levels", readLevels, (old?.built ?? []).filter((b) => b.kind === "level")),
       keep("ballparks", () => readBallparks((old?.built ?? []).filter((b) => b.kind === "ballpark")), (old?.built ?? []).filter((b) => b.kind === "ballpark")),
       keep("orders", ordersRunning, old?.ordersRunning ?? 0),
@@ -476,7 +481,7 @@ export class Arcade extends DurableObject<Env> {
       if (facts) Object.assign(b, facts);
     }
     const built = [...levels, ...parks].sort((a, b) => (a.added < b.added ? 1 : -1));
-    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, built, ordersRunning: orders, stats: this.stats(now), asOf: Date.now() });
+    kv.put<Snapshot>("snapshot", { derby, season, pool, gifts, token, prizes, built, ordersRunning: orders, stats: this.stats(now), asOf: Date.now() });
     log("refreshed", { built: built.length, orders, derby: derby !== null, season: season !== null, pool: pool !== null, ms: Date.now() - now });
   }
 }
@@ -551,7 +556,7 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (path === "/api/earn/start") {
       const address = playerAddress(body.address), id = typeof body.job === "string" ? body.job : "";
       if (!address) return answer({ problem: "This is not an Ethereum address that can receive tokens. Copy it from your wallet again: 0x and 40 characters." }, 422);
-      if (HIDDEN.includes(id) || !(await arcade.knows(id))) return answer({ problem: "This game was not made here." }, 404);
+      if (HIDDEN.includes(id) || !(Object.hasOwn(OWN_RULES, id) || (await arcade.knows(id)))) return answer({ problem: "This game was not made here." }, 404);
       const rule = (await arcade.ruleOf(id)) ?? (await jobView(id).then((j) => (j.playable ? j.earn : null))); // a game that finished a minute ago is not in the list yet
       if (!rule) return answer({ problem: "This game does not pay tokens." }, 404);
       const open = await arcade.openRound(visitor, id, address, rule);

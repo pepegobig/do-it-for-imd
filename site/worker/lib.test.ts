@@ -157,7 +157,6 @@ test("a game may use only its own contracts with the visitor's wallet", () => {
   assert.equal(refusalOf(derby, [gift]), null);
   assert.equal(refusalOf(derby, [turn, turn]), null);
   for (const list of [[], [gift, gift], [turn, gift], [turn, { to: bad, data: "0x12" }]]) assert.notEqual(refusalOf(derby, list), null, JSON.stringify(list));
-  assert.notEqual(refusal(WALLET_RULES["pepes-armed"]!, { to: own, data: "0x" }), null);
   for (const m of ["eth_sign", "personal_sign", "eth_signTypedData_v4", "eth_sendRawTransaction", "wallet_watchAsset"]) assert.equal(isRead(m), false, m);
   assert.deepEqual(plain({ to: own, data: "0x12", value: "0x1", maxFeePerGas: "0xffffffffffff", authorizationList: [{}], type: "0x4", nonce: "0x0" }), { to: own, data: "0x12", value: "0x1" });
 });
@@ -330,7 +329,7 @@ test("the home page has new games, the most played ones and play to earn, and ev
   assert.deepEqual(fresh.slice(0, 3).map((g) => g.name), ["Newest", "Payday", "Tiny Tow Truck"]);
   assert.equal(fresh.length, ROW);
   assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
-  assert.deepEqual(earn.map((g) => g.name), ["Payday"]);
+  assert.deepEqual(earn.map((g) => g.name).sort(), ["Payday", "Pepes Armed With AI"]);
   assert.deepEqual(new Set([...fresh, ...top, ...earn, ...rest]), new Set(games));
   assert.ok(rest.every((g) => !fresh.includes(g) && !top.includes(g) && !earn.includes(g)));
   assert.deepEqual(rowsOf(CATALOG, {}).top, []);
@@ -356,7 +355,7 @@ test("a game can be remixed when we have its code on GitHub, and a remix names t
 test("only games that can be remixed and suit it are offered as play to earn", () => {
   const made = { kind: "game" as const, source: null, site: null, cover: false, added: "2026-12-25" }, id = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
   const games = withMade([{ ...made, job: id(1), name: "Plain" }, { ...made, job: id(2), name: "Pays already", earn: { coin: 10, task: 0 } }, { ...made, kind: "hook", job: `w-${id(3)}`, name: "Hook" }]);
-  assert.equal(CATALOG.filter(canEarn).length, 80);
+  assert.equal(CATALOG.filter(canEarn).length, 79);
   assert.deepEqual(games.filter((g) => g.id.includes("aaaaaaaa") && canEarn(g)).map((g) => g.name), ["Plain"]);
   for (const no of ["doom", "changeme", "swarm-derby", "squeek-tap"]) assert.ok(!canEarn(CATALOG.find((g) => g.id === no)!), no);
 });
@@ -390,4 +389,27 @@ test("a hook game has a pool and a hook of its own, with a fixed fee for its pot
   const longest = hookOrder({ name: "x".repeat(40), idea: "y".repeat(1500) }).input as { request: string; context: string; draft: { objective: string } };
   assert.ok(longest.request.length + longest.context.length + longest.draft.objective.length < 8000);
   assert.ok(context.includes("approved") && draft.objective.startsWith("Do It For IMD hook game order\nGame: Volcano\n"));
+});
+
+import { OWN_RULES, ruleShort, ruleText } from "../shared/earn.ts";
+import { gamePool, HOOK, HOOK_GAMES, poolOf as homeOf, TOKEN as COIN } from "../shared/token.ts";
+import { brought, playerData } from "../shared/uniswap.ts";
+test("the owner's own play to earn games: what a slice pays, and what is left in the pot", () => {
+  const rule = OWN_RULES["pepes-armed"]!;
+  assert.equal(worth(rule, 1, 0, 20), 50); // the terrace slice
+  assert.equal(worth(rule, 0, 1, 20), 250); // the VIP slice
+  assert.equal(worth(rule, 0, 4, 20), 1000); // the golden slice, and the most for one round
+  assert.match(ruleText(rule), /^50 \$DOITFORIMD for the terrace slice/);
+  assert.equal(ruleShort({ coin: 10, task: 0 }), "10 per coin");
+  const pepes = withMade([], { "pepes-armed": { given: 1300, budget: 100_750 } }).find((g) => g.id === "pepes-armed")!;
+  assert.deepEqual({ given: pepes.earn!.given, budget: pepes.earn!.budget, coin: pepes.earn!.coin }, { given: 1300, budget: 100_750, coin: 50 });
+  assert.equal(canEarn(pepes), false); // it pays already
+});
+test("a game swaps in a pool of its own, only when the hook is on Ethereum", () => {
+  const key = gamePool("pepes-armed");
+  assert.equal(!!key, !!HOOK);
+  if (key) assert.deepEqual(key, { ...homeOf(COIN), fee: 0, tickSpacing: HOOK_GAMES["pepes-armed"], hooks: HOOK });
+  assert.equal(gamePool("feed-squeek"), null);
+  assert.equal(playerData("0x00000000000000000000000000000000000000aB"), "0x" + "0".repeat(62) + "aB");
+  assert.equal(brought({ ...homeOf(COIN), fee: 0, tickSpacing: 1 }).length, 2 + 8 + 64);
 });
