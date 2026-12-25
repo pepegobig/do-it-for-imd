@@ -342,7 +342,7 @@ test("the age of a game, and only games of the arcade have a day", () => {
   for (const [id, day] of Object.entries(BUILT)) { assert.ok(CATALOG.some((g) => g.id === id), id); assert.match(day, /^202\d-\d\d-\d\d$/); }
 });
 
-import { remixable } from "../shared/catalog.ts";
+import { canEarn, remixable } from "../shared/catalog.ts";
 import { CODE } from "../shared/code.ts";
 test("a game can be remixed when we have its code on GitHub, and a remix names the original", () => {
   const open = CATALOG.filter(remixable);
@@ -353,4 +353,11 @@ test("a game can be remixed when we have its code on GitHub, and a remix names t
   for (const id of Object.keys(CODE)) assert.ok(CATALOG.some((g) => g.id === id && (g.kind === "live" || g.kind === "official")), id);
   for (const g of open) assert.match(g.code ?? g.source, /^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/, g.id);
   for (const g of CATALOG.filter((g) => !remixable(g))) assert.ok(`A new game with this idea: ${g.line} `.length > 40, g.id);
+});
+test("only games that can be remixed and suit it are offered as play to earn", () => {
+  const made = { kind: "game" as const, source: null, site: null, cover: false, added: "2026-12-25" }, id = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+  const games = withMade([{ ...made, job: id(1), name: "Plain" }, { ...made, job: id(2), name: "Pays already", earn: { coin: 10, task: 0 } }, { ...made, kind: "hook", job: `w-${id(3)}`, name: "Hook" }]);
+  assert.equal(CATALOG.filter(canEarn).length, 80);
+  assert.deepEqual(games.filter((g) => g.id.includes("aaaaaaaa") && canEarn(g)).map((g) => g.name), ["Plain"]);
+  for (const no of ["doom", "changeme", "swarm-derby", "squeek-tap"]) assert.ok(!canEarn(CATALOG.find((g) => g.id === no)!), no);
 });

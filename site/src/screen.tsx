@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
-import type { Game } from "../shared/catalog.ts";
+import { canEarn, type Game } from "../shared/catalog.ts";
 import { BUDGET } from "../shared/earn.ts";
 import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
@@ -22,10 +22,13 @@ function fact(g: Game, state: State | undefined, now: number): string {
 function Tile({ game: g, say, playing = 0, short, lazy }: { game: Game; say: string; playing?: number; short?: boolean; lazy?: boolean }) {
   const now = playing > 0 ? `${playing} playing now` : say;
   return (
-    <Link to="/play/$game" params={{ game: g.id }} className="tile">
-      <Art game={g} lazy={lazy} />{g.earn && <em>Play to earn</em>}
-      <b>{g.name}</b>{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
-    </Link>
+    <div className="tile-box">
+      <Link to="/play/$game" params={{ game: g.id }} className="tile">
+        <Art game={g} lazy={lazy} />{g.earn && <em>Play to earn</em>}
+        <b>{g.name}</b>{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
+      </Link>
+      {canEarn(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} search={{ earn: true }} className="to-earn" aria-label={`Remix ${g.name} and make it play to earn`}>Remix, make play to earn</Link>}
+    </div>
   );
 }
 

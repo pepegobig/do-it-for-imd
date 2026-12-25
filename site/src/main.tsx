@@ -44,8 +44,10 @@ function Shell() {
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path, component });
 const router = createRouter({
-  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/remix/$game", Remix), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
+  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
     getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "on-chain" }); }, // its content is on the page above
+  }), createRoute({
+    getParentRoute: () => root, path: "/remix/$game", component: Remix, validateSearch: (q: Record<string, unknown>): { earn?: true } => (q.earn === true ? { earn: true } : {}),
   }), createRoute({
     getParentRoute: () => root, path: "/make", component: Make,
     validateSearch: (q: Record<string, unknown>): { kind?: "hook" | "level"; earn?: true; like?: string } => ({ ...(q.kind === "hook" || q.kind === "level" ? { kind: q.kind } : {}), ...(q.earn === true ? { earn: true as const } : {}), ...(typeof q.like === "string" && findGame(q.like) ? { like: q.like } : {}) }),

@@ -136,9 +136,9 @@ const CHANGES: [string, string][] = [
 ];
 
 export function Remix() {
-  const { game: of } = useParams({ strict: false }) as { game: string }, game = useGames().find((g) => g.id === of || g.job === of);
+  const { game: of } = useParams({ strict: false }) as { game: string }, { earn: ticked } = useSearch({ strict: false }) as { earn?: true }, game = useGames().find((g) => g.id === of || g.job === of);
   const saved = savedOrders().find((o) => o.job === of), made = /^[0-9a-f-]{36}$/.test(of);
-  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [earns, setEarns] = useState(NO_EARN);
+  const [idea, setIdea] = useState(""), [name, setName] = useState(""), [earns, setEarns] = useState({ ...NO_EARN, on: !!ticked });
   const { pay, free, resume, step, error, setError } = usePay();
   useResume(resume);
   if (game ? !remixable(game) : !made) return <NotFound />;
@@ -149,17 +149,19 @@ export function Remix() {
     if (problem) return setError(problem);
     void how("remix", name.trim() || `${title} remix`, { of, idea: idea.trim(), name, earn });
   }
+  const box = <EarnBox value={earns} set={(e) => { setEarns(e); setError(""); }} example="Coins lie on the road, and each car that is brought back is a task." />;
   return (
     <>
-      <header className="intro"><h1>Remix {title}</h1><p>Say what should change. The swarm takes the public code of the game, builds your version and names the original.</p></header>
+      <header className="intro"><h1>{ticked ? `Make ${title} play to earn` : `Remix ${title}`}</h1><p>{ticked ? "Say how players earn. You can change more in the game too." : "Say what should change."} The swarm takes the public code of the game, builds your version and names the original.</p></header>
       <form className="order" onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="sheet">
+          {ticked && box}
           <label><span>What should change? {earns.on && <small>(optional with play to earn)</small>}</span>
             <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6} placeholder="A new look, a new enemy, another rule, a different speed" />
           </label>
           <p className="chips"><span>Need a start?</span>{CHANGES.map(([n, c]) => <button key={n} type="button" onClick={() => { setIdea(idea.trim() ? `${idea.trim()} ${c}` : c); setError(""); }}>{n}</button>)}</p>
           <label><span>Name of your version <small>(optional)</small></span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
-          <EarnBox value={earns} set={(e) => { setEarns(e); setError(""); }} example="Coins lie on the road, and each car that is brought back is a task." />
+          {!ticked && box}
           <PayButtons step={step} error={error} label="Remix it" onFree={() => order(free)} onPay={() => order(pay)} />
         </div>
         <div className="aside">

@@ -150,6 +150,16 @@ export function withMade(made: Made[]): Game[] {
 }
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). A hook game is a release, so it cannot. */
 export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || !!g.code || (g.kind === "made" && !g.id.startsWith("w-"));
+/** Games where earning makes no sense, so their picture has no "Remix, make play to earn" (the owner, 2026-12-25: leave out what does not fit). */
+const NO_EARNING = [
+  "christmas-tree", "swarmvent", "changeme", "imd-picks", // not games
+  "swarm-derby", // it has a pot of its own, in IMD
+  "lucky-club", "pepe-village", // pure luck
+  "squeek-clicker", "squeek-tap", "hamster-tycoon", "spoke-sprint", // only tapping, which a script does best
+  "squeek-tales", // a story to read
+];
+/** A game that does not pay yet, and that a remix can make play to earn. */
+export const canEarn = (g: Game) => !g.earn && remixable(g) && !NO_EARNING.includes(g.id);
 export const nextGame = (games: Game[], id: string) => games[(games.findIndex((g) => g.id === id) + 1) % games.length]!;
 export const frameUrl = (g: Game) =>
   g.kind === "ours" ? `${ownHost(g.id)}/g/${g.id}/` : g.kind === "guest" ? `${PLAY_HOST}/${g.id}/`
