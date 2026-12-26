@@ -320,16 +320,15 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
 
 import { age, ROW, rowsOf } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
-test("the home page has new games, the most played ones and play to earn, and every game is on it", () => {
+test("the home page has the most played games and the new ones, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
   const games = withMade([{ ...made, job: jobs[0]!, name: "Newest", added: "2027-01-05" }, { ...made, job: jobs[1]!, name: "Payday", added: "2027-01-04", earn: { coin: 10, task: 0 } }]);
-  const { fresh, top, earn, rest } = rowsOf(games, { "feed-squeek": 28, "wheel-run": 7, "pepes-armed": 15, "tiny-trap": 99 });
+  const { fresh, top, rest } = rowsOf(games, { "feed-squeek": 28, "wheel-run": 7, "pepes-armed": 15, "tiny-trap": 99 });
   assert.deepEqual(fresh.slice(0, 3).map((g) => g.name), ["Newest", "Payday", "Tiny Tow Truck"]);
   assert.equal(fresh.length, ROW);
   assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
-  assert.deepEqual(earn.map((g) => g.name).sort(), ["Payday", "Pepes Armed With AI"]);
-  assert.deepEqual(new Set([...fresh, ...top, ...earn, ...rest]), new Set(games));
-  assert.ok(rest.every((g) => !fresh.includes(g) && !top.includes(g) && !earn.includes(g)));
+  assert.deepEqual(new Set([...fresh, ...top, ...rest]), new Set(games));
+  assert.ok(rest.every((g) => !fresh.includes(g) && !top.includes(g)));
   assert.deepEqual(rowsOf(CATALOG, {}).top, []);
 });
 test("the age of a game, and only games of the arcade have a day", () => {
@@ -410,7 +409,7 @@ test("what a game hears about its swaps: gold for a day, weather for minutes, bo
   assert.deepEqual(stateFor({ look: true }, 5, { n: 23, last }, 0, now), { pot: 5, swaps: 23, golden: false, weather: "calm", bonus: 0, toNext: 0, swappers: [] }); // only what was ordered
 });
 
-import { OWN_RULES, ruleShort, ruleText } from "../shared/earn.ts";
+import { OWN_RULES, ruleText } from "../shared/earn.ts";
 import { gamePool, HOOK, poolOf as homeOf, TOKEN as COIN } from "../shared/token.ts";
 import { brought, gameSwapIn, idOf, playerData } from "../shared/uniswap.ts";
 test("the owner's own play to earn games: what a slice pays, and what is left in the pot", () => {
@@ -419,7 +418,6 @@ test("the owner's own play to earn games: what a slice pays, and what is left in
   assert.equal(worth(rule, 0, 1, 20), 250); // the VIP slice
   assert.equal(worth(rule, 0, 4, 20), 1000); // the golden slice, and the most for one round
   assert.match(ruleText(rule), /^50 \$DOITFORIMD for the terrace slice/);
-  assert.equal(ruleShort({ coin: 10, task: 0 }), "10 per coin");
   const pepes = withMade([], { "pepes-armed": { given: 1300, budget: 100_750 } }).find((g) => g.id === "pepes-armed")!;
   assert.deepEqual({ given: pepes.earn!.given, budget: pepes.earn!.budget, coin: pepes.earn!.coin }, { given: 1300, budget: 100_750, coin: 50 });
   assert.equal(canEarn(pepes), false); // it pays already
@@ -510,7 +508,7 @@ test("the crown pays only when there was somebody to beat, and the donations owe
 test("the label of games with a trading pool", () => {
   assert.deepEqual(CATALOG.filter(hooked).map((g) => g.id), ["pepes-armed"]);
   const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
-  assert.ok(hooked(g)); assert.equal(ruleShort(g.earn!), "50 per win"); assert.match(g.line, /^Tug of war\. /);
+  assert.ok(hooked(g)); assert.equal(ruleText(g.earn!), "50 $DOITFORIMD for a win"); assert.match(g.line, /^Tug of war\. /);
 });
 
 import { clock as clockOf, fileName, gameLink, type Handoff, NEIGHBOR, postToNeighbor, shortName } from "../src/recorder.ts";

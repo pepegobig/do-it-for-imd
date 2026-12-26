@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 import { canEarn, hooked, type Game, remixable } from "../shared/catalog.ts";
-import { BUDGET, ruleShort } from "../shared/earn.ts";
+import { BUDGET } from "../shared/earn.ts";
 import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
 import { count, timeLeft, useGames } from "./arcade.tsx";
@@ -36,7 +36,7 @@ function Tile({ game: g, say, playing = 0, short, lazy }: { game: Game; say: str
 const WAIT = Array.from({ length: 4 }, (_, i) => ({ id: String(i) }));
 const Waiting = ({ title }: { title: string }) => <Row title={title} items={WAIT} draw={() => <span className="tile wait" aria-hidden="true"><span className="letters" /><b>&nbsp;</b><small>&nbsp;</small></span>} />;
 
-/** The three rows and all other games. The order stays as it was when the page opened, so that no game moves away under a finger. */
+/** The two rows and all other games. The order stays as it was when the page opened, so that no game moves away under a finger. */
 export function Games({ state, now }: { state: State | undefined; now: number }) {
   const games = useGames(), first = useRef<Rows | null>(null);
   if (state && !first.current) first.current = rowsOf(games, state.plays);
@@ -44,13 +44,11 @@ export function Games({ state, now }: { state: State | undefined; now: number })
   return (
     <>
       {rows ? <>
-        <Row title="New games" items={rows.fresh} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
-        {rows.top.length > 0 && <Row title="Most played" items={rows.top} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={count(state?.plays[g.id] ?? 0, "play")} />} />}
-      </> : <><Waiting title="New games" /><Waiting title="Most played" /></>}
-      {!!rows?.earn.length && <Row title="Play to earn" items={rows.earn} later={1000} draw={(g) => <Tile game={g} short lazy playing={live(g)} say={ruleShort(g.earn!)} />} />}
-      <section className={rows?.earn.length ? "invite small" : "invite"} aria-label="Make a play to earn game">
-        {!rows?.earn.length && <h2>Play to earn</h2>}
-        <p><b>{rows?.earn.length ? "Yours could be next." : "Be the first to make one."}</b> Describe a game and tick one box. Players then earn $DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
+        {rows.top.length > 0 && <Row title="Most played" items={rows.top} draw={(g) => <Tile game={g} short playing={live(g)} say={count(state?.plays[g.id] ?? 0, "play")} />} />}
+        <Row title="New games" items={rows.fresh} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
+      </> : <><Waiting title="Most played" /><Waiting title="New games" /></>}
+      <section className="invite" aria-label="Make a play to earn game">
+        <p><b>Make your own.</b> Describe a game and tick one box. Players then earn $DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
         <Link to="/make" search={{ earn: true }} className="button dark">Make a play to earn game</Link>
       </section>
       <section aria-labelledby="rest">
