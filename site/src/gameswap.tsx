@@ -94,7 +94,7 @@ export function GameSwap({ id, host, pool, hook, swaps = NONE, pot, moves = fals
     <div className="earn-ask">
       <form role="dialog" aria-labelledby="swap-title" onSubmit={(e) => void press(e)} noValidate>
         <h2 id="swap-title">Swap in this game</h2>
-        <p>{moves ? "A real swap on Ethereum with your own coins. It is one move in the game: a buy goes left, a sell goes right." : "A real swap on Ethereum. The donations can make it for you, or you swap your own coins."}</p>
+        <p>{moves ? "A real swap on Ethereum with your own coins. It is one move in the game: a buy goes left, a sell goes right." : "A real swap on Ethereum. The donations can make it for you, or you swap your own coins."}{hook?.power ? " Both turn you golden for a day, with a boost in the game." : hook?.look ? " Both turn you golden for a day." : ""}</p>
         {!moves && <button type="button" className="button gold" onClick={() => void free()} disabled={busy}>{busy ? "One moment" : "Swap for free"}</button>}
         <label>{moves ? "You give" : "Your own coins: you give"}, in {from}<input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} autoFocus /></label>
         <p>You get {about === null ? to : <><b>about {nice(about)}</b> {to}</>} <button type="button" className="linkish" onClick={() => turn(!sell)} disabled={busy}>Turn around</button></p>

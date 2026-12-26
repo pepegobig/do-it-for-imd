@@ -380,13 +380,13 @@ import { HOOK_FEE, IMDUSD, TOKEN } from "../shared/token.ts";
 import { BONUS_LEVELS, GOAL, hookIn, hookLine, type HookRule, isHook, stateFor, WEATHER_MS } from "../shared/hook.ts";
 test("a game with a v4 hook says what a swap does, builds no contract, and always fits into an order", () => {
   const source = { repoUrl: "https://github.com/a/b.git", baseCommit: "0".repeat(40) }, idea = "A cat runs over the roofs at night and collects her kittens.", earn = { coin: 100, task: 500 };
-  const text = (o: ReturnType<typeof gameOrder>) => (o.input as { objective: string }).objective, all: HookRule = { look: true, world: true, goal: 1000, crowd: true };
+  const text = (o: ReturnType<typeof gameOrder>) => (o.input as { objective: string }).objective, all: HookRule = { power: true, world: true, goal: 1000, crowd: true };
   for (let i = 1; i < 16; i++) {
-    const hook: HookRule = { ...(i & 1 ? { look: true } : {}), ...(i & 2 ? { world: true } : {}), ...(i & 4 ? { goal: 25 } : {}), ...(i & 8 ? { crowd: true } : {}) };
+    const hook: HookRule = { ...(i & 1 ? (i & 2 ? { power: true } : { look: true }) : {}), ...(i & 2 ? { world: true } : {}), ...(i & 4 ? { goal: 25 } : {}), ...(i & 8 ? { crowd: true } : {}) };
     for (const o of [text(gameOrder({ idea, earn, hook })), text(remixOrder({ idea: "", earn, hook }, "Frog Blast", source))]) {
       assert.deepEqual(hookIn(o), hook); assert.deepEqual(ruleIn(o), earn);
-      for (const [on, word] of [[hook.look, "state.golden"], [hook.world, "state.weather"], [hook.goal, "state.bonus"], [hook.crowd, "state.swappers"]] as const) assert.equal(o.includes(word), !!on, word);
-      assert.match(o, /Write no contract and no wallet code/); assert.match(o, /A swap never gives coins, tasks, points, lives or easier play/);
+      for (const [on, word] of [[hook.look || hook.power, "state.golden"], [hook.power, "Golden power"], [hook.look, "Only its look changes"], [hook.world, "state.weather"], [hook.goal, "state.bonus"], [hook.crowd, "state.swappers"]] as const) assert.equal(o.includes(word), !!on, word);
+      assert.match(o, /Write no contract and no wallet code/); assert.match(o, hook.power ? /nothing else than the golden power makes the play easier\. The game never says that a swap wins/ : /A swap never gives coins, tasks, points, lives or easier play\. The game never says that a swap wins/);
       assert.doesNotMatch(o, /Sepolia|test network/);
     }
   }
@@ -394,12 +394,13 @@ test("a game with a v4 hook says what a swap does, builds no contract, and alway
   assert.ok(text(gameOrder({ idea: "y".repeat(1500), name: "x".repeat(40), look: "Clean and simple", earn, hook: all })).length < 8000);
   assert.ok(text(remixOrder({ idea: "y".repeat(1500), name: "x".repeat(40), earn, hook: all }, "z".repeat(40), source)).length < 8000);
   assert.throws(() => gameOrder({ idea, hook: all }), OrderError); // the swaps fill the pot of a play to earn game
-  for (const bad of [{}, { goal: GOAL.least - 1 }, { goal: GOAL.most + 1 }, { goal: "10" }, { look: 1 }, "look", { pot: true }]) { assert.ok(!isHook(bad), JSON.stringify(bad)); assert.throws(() => gameOrder({ idea, earn, hook: bad }), OrderError); }
+  for (const bad of [{}, { goal: GOAL.least - 1 }, { goal: GOAL.most + 1 }, { goal: "10" }, { look: 1 }, "look", { pot: true }, { look: true, power: true }]) { assert.ok(!isHook(bad), JSON.stringify(bad)); assert.throws(() => gameOrder({ idea, earn, hook: bad }), OrderError); }
   assert.equal(hookIn(text(gameOrder({ idea: `${idea}\nHook: golden look`, name: "Hook: living world" }))), null); // nobody writes one into the idea or the name
-  assert.equal(hookLine(all), "Hook: golden look, living world, bonus level every 1000 swaps, swappers in the game");
+  assert.equal(hookLine(all), "Hook: golden power, living world, bonus level every 1000 swaps, swappers in the game");
+  assert.deepEqual(hookIn("Hook: golden look, living world"), { look: true, world: true }); // Ghost Ships, from before the boost
 });
 test("what a game hears about its swaps: gold for a day, weather for minutes, bonus levels, and the last swappers", () => {
-  const now = 1_800_000_000_000, all: HookRule = { look: true, world: true, goal: 10, crowd: true }, swap = (who: string, buy: boolean, ago: number) => ({ who, buy, at: now - ago });
+  const now = 1_800_000_000_000, all: HookRule = { power: true, world: true, goal: 10, crowd: true }, swap = (who: string, buy: boolean, ago: number) => ({ who, buy, at: now - ago });
   const last = [swap("0x1…a", true, 1000), swap("0x2…b", false, 5000), swap("0x1…a", true, 9000)];
   assert.deepEqual(stateFor(all, 99_000, { n: 23, last }, now + 1, now), { pot: 99_000, swaps: 23, golden: true, weather: "sun", bonus: 2, toNext: 7, swappers: ["0x1…a", "0x2…b"] });
   assert.equal(stateFor(all, 0, { n: 1, last: [swap("0x2…b", false, 1)] }, now, now).weather, "storm");
