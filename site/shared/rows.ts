@@ -1,15 +1,14 @@
-// How the home page sorts the games (the owner, 2026-12-26): most played, new games, and then the rest.
+// How the home page sorts the games (the owner, 2026-12-26): most played, new games, and then all games.
 import type { Game } from "./catalog.ts";
 
 export const ROW = 12; // games in one row
-export interface Rows { top: Game[]; fresh: Game[]; rest: Game[] }
-/** A game may be in two rows, because it can be new and much played. `rest` holds every game that is in no row. */
+export interface Rows { top: Game[]; fresh: Game[]; all: Game[] }
+/** A game may be in both rows, because it can be new and much played. `all` holds every game once, the newest first and the ones without a day at the end. */
 export function rowsOf(games: Game[], plays: Record<string, number>): Rows {
   const by = <T>(of: (g: Game) => T | undefined, order: (a: T, b: T) => number) =>
-    games.flatMap((game) => { const v = of(game); return v ? [{ game, v }] : []; }).sort((a, b) => order(a.v, b.v)).slice(0, ROW).map((x) => x.game);
-  const fresh = by((g) => g.added, (a, b) => (a < b ? 1 : a > b ? -1 : 0)), top = by((g) => (plays[g.id] ? { n: plays[g.id]!, added: g.added ?? "" } : undefined), (a, b) => b.n - a.n || (a.added < b.added ? 1 : a.added > b.added ? -1 : 0)); // with the same number, the newer game is first
-  const shown = new Set([...top, ...fresh]);
-  return { top, fresh, rest: games.filter((g) => !shown.has(g)) };
+    games.flatMap((game) => { const v = of(game); return v ? [{ game, v }] : []; }).sort((a, b) => order(a.v, b.v)).map((x) => x.game);
+  const dated = by((g) => g.added, (a, b) => (a < b ? 1 : a > b ? -1 : 0)), top = by((g) => (plays[g.id] ? { n: plays[g.id]!, added: g.added ?? "" } : undefined), (a, b) => b.n - a.n || (a.added < b.added ? 1 : a.added > b.added ? -1 : 0)); // with the same number, the newer game is first
+  return { top: top.slice(0, ROW), fresh: dated.slice(0, ROW), all: [...dated, ...games.filter((g) => !g.added)] };
 }
 /** "Today", "Yesterday", "5 days ago", "3 weeks ago". Days start at 00:00 UTC. */
 export function age(added: string, now: number): string {

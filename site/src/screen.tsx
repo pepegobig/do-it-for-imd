@@ -45,15 +45,15 @@ export function Games({ state, now }: { state: State | undefined; now: number })
     <>
       {rows ? <>
         {rows.top.length > 0 && <Row title="Most played" items={rows.top} draw={(g) => <Tile game={g} short playing={live(g)} say={count(state?.plays[g.id] ?? 0, "play")} />} />}
-        <Row title="New games" items={rows.fresh} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
+        <Row title="New games" items={rows.fresh} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
       </> : <><Waiting title="Most played" /><Waiting title="New games" /></>}
       <section className="invite" aria-label="Make a play to earn game">
         <p><b>Make your own.</b> Describe a game and tick one box. Players then earn $DOITFORIMD from the pot, up to {BUDGET.toLocaleString("en-US")} in your game.</p>
         <Link to="/make" search={{ earn: true }} className="button dark">Make a play to earn game</Link>
       </section>
-      <section aria-labelledby="rest">
-        <div className="shelf-head"><h2 id="rest">More games</h2></div>
-        <ul className="tiles">{(rows?.rest ?? games).map((g) => <li key={g.id}><Tile game={g} lazy playing={live(g)} say={fact(g, state, now)} /></li>)}</ul>
+      <section aria-labelledby="all">
+        <div className="shelf-head"><h2 id="all">All games <small>{(rows?.all ?? games).length}</small></h2></div>
+        <ul className="tiles">{(rows?.all ?? games).map((g) => <li key={g.id}><Tile game={g} lazy playing={live(g)} say={fact(g, state, now)} /></li>)}</ul>
       </section>
     </>
   );
