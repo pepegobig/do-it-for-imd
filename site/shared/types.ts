@@ -58,7 +58,8 @@ export interface State {
   stats: Stats | null;
   here: number;
   playing: Record<string, number>; // game id -> people
-  plays: Record<string, number>;
+  plays: Record<string, number>; // somebody stayed for 40 seconds. Until 2026-12-26 each opened page counted
+  time: Record<string, number>; // seconds that people played each game
   derby: Derby | null;
   season: Season | null;
   built: Built[];

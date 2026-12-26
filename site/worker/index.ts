@@ -2,7 +2,7 @@
 // orders. Everything else is the static page. No game runs on this origin: see own.ts and ../../play.
 import { DurableObject } from "cloudflare:workers";
 import type { Board, Built, Derby, Earned, Made, Season, State, Stats } from "../shared/types.ts";
-import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp } from "./board.ts";
+import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp, timeOf } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
@@ -28,7 +28,7 @@ const nameOf = (visitor: string) => `player ${visitor.slice(0, 3)}${visitor.spli
 const HERE_MS = 100_000; // a visitor who has not pinged for this long is gone (the page pings every 45 s)
 const REFRESH_MS = 90_000;
 const COUNT_MS = 10 * 60_000; // how often new Swarm Derby turns are counted
-const PLAY_AGAIN_MS = 30 * 60_000; // one visitor counts as one play of a game in this time
+const PLAY_AGAIN_MS = 30 * 60_000; // one player counts as one play of a game in this time
 const COUNTS_AFTER_MS = 40_000; // a play counts for the leaderboard after this time
 const LINE = 8; // free swaps and wishes that may wait for each other. Ethereum takes them one by one, about 15 seconds each
 const TABS_PER_VISITOR = 16; // people behind one address count as one visitor, so leave room for a household
@@ -91,7 +91,9 @@ export class Arcade extends DurableObject<Env> {
     return sql.exec("INSERT INTO recent VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id", what, now).toArray().length > 0;
   }
 
-  ping(visitor: string, tab: string, game: string | null, started: boolean, player: string | null, bye: boolean): State {
+  /** A page says who is here. `active`: the player's window has the focus. A page that is only open does not count as played. A play counts after 40 seconds, for each
+   *  player by itself, so friends behind one internet address all count. */
+  ping(visitor: string, tab: string, game: string | null, active: boolean, player: string | null, bye: boolean): State {
     const now = Date.now(), sql = this.ctx.storage.sql, id = `${visitor} ${tab} ${player ?? ""}`;
     if (game && !this.isGame(game)) game = null;
     sql.exec("DELETE FROM tabs WHERE at < ?", now - HERE_MS);
@@ -102,16 +104,18 @@ export class Arcade extends DurableObject<Env> {
       let counted = same ? was!.counted : 0;
       // The time since the last ping belongs to the game of that ping, also when the player has just left it. Nothing is written
       // before the play counts, and then the time from its start.
-      if (was?.game && player) {
+      if (was?.game && player && active) {
         const play = !was.counted && now - was.since >= COUNTS_AFTER_MS;
         if (play && same) counted = 1;
-        if ((play || was.counted) && (isPlayer(sql, now, player) || this.may("player", visitor)))
-          addTime(sql, now, player, was.game, Math.min(now - (play ? was.since : was.at), play ? 200_000 : 60_000) / 1000, play && this.first(`${player} ${was.game}`, now));
+        if ((play || was.counted) && (isPlayer(sql, now, player) || this.may("player", visitor))) {
+          const fresh = play && this.first(`${player} ${was.game}`, now);
+          addTime(sql, now, player, was.game, Math.min(now - (play ? was.since : was.at), play ? 200_000 : 60_000) / 1000, fresh);
+          if (fresh) sql.exec("INSERT INTO plays VALUES (?, 1) ON CONFLICT(game) DO UPDATE SET n = n + 1", was.game);
+        }
       }
       if (bye) sql.exec("DELETE FROM tabs WHERE id = ?", id);
       else sql.exec("INSERT OR REPLACE INTO tabs VALUES (?, ?, ?, ?, ?, ?)", id, visitor, now, game, same ? was!.since : now, counted);
     }
-    if (game && started && this.first(`${visitor} ${game}`, now)) sql.exec("INSERT INTO plays VALUES (?, 1) ON CONFLICT(game) DO UPDATE SET n = n + 1", game);
     return this.view();
   }
 
@@ -579,7 +583,7 @@ export class Arcade extends DurableObject<Env> {
       if (t.game) playing[t.game] = (playing[t.game] ?? 0) + 1;
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
-    return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
+    return { stats: snap?.stats ?? null, here: here.size, playing, plays, time: timeOf(this.ctx.storage.sql), derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
       tokensPerImdusd: snap?.token?.per ?? null, pots: this.pots(made),
       pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
@@ -660,7 +664,7 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ error: "same_origin_only" }, 403);
     const body = await read(request, 1000);
     if (!body || typeof body.tab !== "string" || !/^[0-9a-f]{32}$/.test(body.tab)) return answer({ error: "bad_request" }, 400);
-    return answer(await arcade.ping(await visitorOf(request), body.tab, typeof body.game === "string" && /^[a-z0-9-]{1,40}$/.test(body.game) ? body.game : null, body.started === true, await playerOf(body.player), body.bye === true));
+    return answer(await arcade.ping(await visitorOf(request), body.tab, typeof body.game === "string" && /^[a-z0-9-]{1,40}$/.test(body.game) ? body.game : null, body.active !== false, await playerOf(body.player), body.bye === true));
   }
   if (path === "/api/board" && request.method === "POST") {
     const body = await read(request, 1000), player = await playerOf(body?.player);

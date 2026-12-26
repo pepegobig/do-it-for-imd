@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 import { canEarn, hooked, type Game, remixable } from "../shared/catalog.ts";
 import { BUDGET, ruleShort } from "../shared/earn.ts";
-import { age, type Rows, rowsOf } from "../shared/rows.ts";
+import { age, playedFor, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
 import { count, timeLeft, useGames } from "./arcade.tsx";
 import { Art } from "./art.tsx";
@@ -14,8 +14,8 @@ function fact(g: Game, state: State | undefined, now: number): string {
   if (g.id === "swarm-derby" && state?.derby) return `${state.derby.pot} IMD in today's pot`;
   if (g.id === "swarmvent" && door && door.closesAt > now) return door.collecting ? `Door ${door.number}: ${door.raised} of ${door.goal} IMD, ${timeLeft(door.closesAt - now)} left` : `Door ${door.number} is ${door.ready ? "open" : "being built"}`;
   if (g.id === "christmas-tree" && tree?.open && tree.closesAt > now) return `${count(tree.wishes, "wish", "wishes")}, ${tree.pool} ETH in the pool`;
-  const plays = state?.plays[g.id] ?? 0;
-  return plays > 0 ? count(plays, "play") : g.kind === "made" ? "New" : "";
+  const time = state?.time?.[g.id] ?? 0;
+  return time > 0 ? playedFor(time) : g.kind === "made" ? "New" : "";
 }
 
 /** One game. `say` is why it is in its row. `short` leaves out what you do in the game, so that three rows fit on a screen. */
@@ -39,13 +39,13 @@ const Waiting = ({ title }: { title: string }) => <Row title={title} items={WAIT
 /** The three rows and all other games. The order stays as it was when the page opened, so that no game moves away under a finger. */
 export function Games({ state, now }: { state: State | undefined; now: number }) {
   const games = useGames(), first = useRef<Rows | null>(null);
-  if (state && !first.current) first.current = rowsOf(games, state.plays);
+  if (state && !first.current) first.current = rowsOf(games, state.time ?? {});
   const rows = first.current, live = (g: Game) => state?.playing[g.id] ?? 0;
   return (
     <>
       {rows ? <>
         <Row title="New games" items={rows.fresh} draw={(g) => <Tile game={g} short playing={live(g)} say={age(g.added!, now)} />} />
-        {rows.top.length > 0 && <Row title="Most played" items={rows.top} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={count(state?.plays[g.id] ?? 0, "play")} />} />}
+        {rows.top.length > 0 && <Row title="Most played" items={rows.top} later={2000} draw={(g) => <Tile game={g} short playing={live(g)} say={playedFor(state?.time?.[g.id] ?? 0)} />} />}
       </> : <><Waiting title="New games" /><Waiting title="Most played" /></>}
       {!!rows?.earn.length && <Row title="Play to earn" items={rows.earn} later={1000} draw={(g) => <Tile game={g} short lazy playing={live(g)} say={ruleShort(g.earn!)} />} />}
       <section className={rows?.earn.length ? "invite small" : "invite"} aria-label="Make a play to earn game">

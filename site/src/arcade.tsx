@@ -1,6 +1,6 @@
 // The live numbers, and the ping that tells the arcade who is here and what they play.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { CATALOG, type Game, withMade } from "../shared/catalog.ts";
 import type { State } from "../shared/types.ts";
 
@@ -66,13 +66,10 @@ export function usePlaying(game: string | null) {
 export function ArcadeProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [game, setGame] = useState<string | null>(null);
-  const counted = useRef<string | null>(null);
   const ping = useCallback(async () => {
-    const started = game !== null && counted.current !== game;
-    counted.current = game;
     try {
       const state = await call("/api/ping", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game, started, player }),
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game, active: document.hasFocus(), player }), // the focus in the game's frame counts too
       });
       if (state.asOf) client.setQueryData(["state"], state);
     } catch { /* the next ping tries again; the page shows the last numbers it has */ }
@@ -81,7 +78,7 @@ export function ArcadeProvider({ children }: { children: ReactNode }) {
     const go = () => { if (document.visibilityState === "visible") void ping(); };
     go();
     // A closing page signs off, and the player gets the time since the ping before.
-    const leave = () => void fetch("/api/ping", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game: null, started: false, player, bye: true }) }).catch(() => {});
+    const leave = () => void fetch("/api/ping", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game: null, player, bye: true }) }).catch(() => {});
     const timer = setInterval(go, PING_MS);
     document.addEventListener("visibilitychange", go);
     window.addEventListener("pagehide", leave);

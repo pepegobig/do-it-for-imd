@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import type { Board, BoardRow } from "../shared/types.ts";
 import { shortAddress } from "../shared/earn.ts";
+import { playedFor } from "../shared/rows.ts";
 import { count, player, useGames } from "./arcade.tsx";
 import { known } from "./earn.tsx";
 
@@ -58,7 +59,7 @@ export function Leaderboard() {
           <p className="soft">Earn some yourself: play a game with the label "Play to earn", or <Link to="/make" search={{ earn: true }}>make one</Link>.</p>
           <h2>Most played <small>this week</small></h2>
           <ol className="most">
-            {data?.games.map((g) => { const game = games.find((x) => x.id === g.game); return game && <li key={g.game}><Link to="/play/$game" params={{ game: g.game }}>{game.name}</Link><span>{count(g.plays, "play")}</span></li>; })}
+            {data?.games.map((g) => { const game = games.find((x) => x.id === g.game); return game && <li key={g.game}><Link to="/play/$game" params={{ game: g.game }}>{game.name}</Link><span>{playedFor(g.minutes * 60)}</span></li>; })}
             {data?.games.length === 0 && <li>No plays yet this week.</li>}
           </ol>
         </section>

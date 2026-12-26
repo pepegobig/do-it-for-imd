@@ -318,7 +318,7 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
   assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
 });
 
-import { age, ROW, rowsOf } from "../shared/rows.ts";
+import { age, playedFor, ROW, rowsOf } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
 test("the home page has new games, the most played ones and play to earn, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
@@ -359,7 +359,7 @@ test("only games that can be remixed and suit it are offered as play to earn", (
 });
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { addTime, dropOld, playTime, readBoard, setUp } from "./board.ts";
+import { addTime, dropOld, playTime, readBoard, setUp, timeOf } from "./board.ts";
 test("the hours of all time only grow, also when old weeks leave the leaderboard", () => {
   const db = new DatabaseSync(":memory:");
   const sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
@@ -541,4 +541,15 @@ test("only Neighbor's own tab gets the video, once, and only it can say how the 
     post(); say({ neighborPost: 1, type: "refused", reason: "too_large" }); assert.deepEqual(said.at(-1), { state: "too_large" });
     popups = false; post(); assert.deepEqual(said.at(-1), { state: "blocked" }); assert.equal(hears.length, 0);
   } finally { [g.window, g.location] = was; }
+});
+
+test("the time in each game counts all weeks, starts with what was there, and decides what is most played", () => {
+  const db = new DatabaseSync(":memory:"), sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
+  const week = 7 * 86_400_000, now = Date.UTC(2026, 11, 26);
+  db.exec("CREATE TABLE weekly (week INTEGER, player TEXT, game TEXT, plays INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (week, player, game)); INSERT INTO weekly VALUES (2970, 'a', 'x', 2, 100), (2970, 'b', 'x', 1, 50), (2970, 'a', 'y', 9, 40), (0, '', '', 5, 900)");
+  setUp(sql); assert.deepEqual(timeOf(sql), { x: 150, y: 40 });
+  setUp(sql); addTime(sql, now - 9 * week, "a", "y", 200, true); dropOld(sql, weekOf(now)); setUp(sql); // a restart changes nothing, and an old week leaves the board only
+  assert.deepEqual(timeOf(sql), { x: 150, y: 240 });
+  assert.deepEqual(rowsOf(CATALOG, { "feed-squeek": 540, "wheel-run": 2000 }).top.map((g) => g.id), ["wheel-run", "feed-squeek"]);
+  assert.deepEqual([20, 1800, 3600, 7500].map(playedFor), ["1 min played", "30 min played", "1 h played", "2 h 5 min played"]);
 });
