@@ -25,7 +25,7 @@ button { cursor: pointer; }
 .top { width: min(1320px, 100% - 48px); margin: 0 auto; height: 76px; display: flex; align-items: center; gap: 36px; }
 .mark { font: 400 21px/1 var(--display); text-decoration: none; }
 .nav { display: flex; gap: 26px; } .nav a, .mark, .now > * { white-space: nowrap; } .nav a { text-decoration: none; font-weight: 500; } .nav a:hover, .nav a.active { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .4em; }
-.now { margin-left: auto; display: flex; gap: 24px; } .now a { text-decoration: none; } .now a:hover { text-decoration: underline; } .now b { font: 400 18px/1 var(--display); margin-right: 3px; }
+.now { margin-left: auto; display: flex; gap: 24px; } .now b { font: 400 18px/1 var(--display); margin-right: 3px; }
 .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 24px 48px; align-items: end; padding: 44px 0 40px; }
 .intro p { font-size: 20px; line-height: 1.42; }
 .lead { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 0 26px; }

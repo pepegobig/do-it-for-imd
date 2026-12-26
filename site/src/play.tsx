@@ -120,9 +120,11 @@ function Yours({ game, add, close, restart }: { game: Game; add: Add | undefined
 }
 
 function Details({ game, children }: { game: Game; children: ReactNode }) {
+  const derby = useArcade()?.derby;
   return (
     <aside className="details" aria-label={`About ${game.name}`}>
       <h2>{game.name}</h2><p className="narrow">{children}</p><p>{game.line}</p><p>{game.controls}</p><p>{game.money}</p>
+      {game.id === "swarm-derby" && derby && <p>So far, players bought {derby.turns} turns for {derby.spent} IMD. The game burned {derby.burned} IMD of that.</p>}
       <p>{game.kind === "ours" ? "Built with the IMD swarm. Open source." : game.kind === "made" ? "Ordered on this site and built by the IMD swarm. Its code is public. Nobody has reviewed it, so tell us if something is wrong with it." : game.kind === "guest" ? "Made by another builder with the IMD swarm. Open source under the MIT license."
         : "Made by another builder with the IMD swarm. You see their live page. Is it yours, and you want it changed, removed or closed for remixes? Tell us and we do it."}</p>
       <p className="links"><a href={game.source} target="_blank" rel="noopener">{game.kind === "live" || game.kind === "official" ? "The builder's page" : "Source code"}</a>{game.code && <a href={game.code} target="_blank" rel="noopener">Source code</a>}{(game.kind === "live" || game.kind === "made") && <a href="https://github.com/pepegobig" target="_blank" rel="noopener">Tell us</a>}</p>

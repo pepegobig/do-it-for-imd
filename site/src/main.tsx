@@ -29,7 +29,7 @@ function Shell() {
       <nav className="top" aria-label="Main">
         <Link to="/" className="mark">Do It For IMD</Link>
         <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link><a href={SWARM} target="_blank" rel="noopener">IMD swarm</a></span>
-        <p className="now"><span><b>{state?.here ?? 0}</b> online</span><Link to="/how" hash="numbers"><b>{state?.derby?.burned ?? "0"}</b> IMD burned</Link></p>
+        <p className="now"><span><b>{state?.here ?? 0}</b> online</span></p>
       </nav>
       <main id="main"><Outlet /></main>
       <NeedMore />
