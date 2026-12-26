@@ -63,22 +63,28 @@ export function usePlaying(game: string | null) {
   useEffect(() => { set(game); return () => set(null); }, [game, set]);
 }
 
+let ended = 0; // rounds that this player finished since the last ping
+/** A round is over, in a game that says so. Each one is a play. */
+export const roundOver = () => { ended++; };
+
 export function ArcadeProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [game, setGame] = useState<string | null>(null);
   const ping = useCallback(async () => {
+    const rounds = ended;
+    ended = 0;
     try {
       const state = await call("/api/ping", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game, active: document.hasFocus(), player }), // the focus in the game's frame counts too
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game, active: document.hasFocus(), player, ended: rounds }), // the focus in the game's frame counts too
       });
       if (state.asOf) client.setQueryData(["state"], state);
-    } catch { /* the next ping tries again; the page shows the last numbers it has */ }
+    } catch { ended += rounds; /* the next ping tries again; the page shows the last numbers it has */ }
   }, [client, game]);
   useEffect(() => {
     const go = () => { if (document.visibilityState === "visible") void ping(); };
     go();
     // A closing page signs off, and the player gets the time since the ping before.
-    const leave = () => void fetch("/api/ping", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game: null, player, bye: true }) }).catch(() => {});
+    const leave = () => void fetch("/api/ping", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ tab, game: null, player, bye: true, ended }) }).catch(() => {});
     const timer = setInterval(go, PING_MS);
     document.addEventListener("visibilitychange", go);
     window.addEventListener("pagehide", leave);

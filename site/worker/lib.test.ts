@@ -318,7 +318,7 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
   assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
 });
 
-import { age, playedFor, ROW, rowsOf } from "../shared/rows.ts";
+import { age, ROW, rowsOf } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
 test("the home page has new games, the most played ones and play to earn, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
@@ -359,16 +359,16 @@ test("only games that can be remixed and suit it are offered as play to earn", (
 });
 
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { addTime, dropOld, playTime, readBoard, setUp, timeOf } from "./board.ts";
+import { addTime, dropOld, playTime, readBoard, recount, setUp } from "./board.ts";
 test("the hours of all time only grow, also when old weeks leave the leaderboard", () => {
   const db = new DatabaseSync(":memory:");
   const sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
   setUp(sql);
   const week = 7 * 86_400_000, now = Date.UTC(2026, 11, 25);
-  addTime(sql, now - 20 * week, "a", "x", 7200, true); addTime(sql, now - 12 * week, "b", "x", 3600, true);
+  addTime(sql, now - 20 * week, "a", "x", 7200, 1); addTime(sql, now - 12 * week, "b", "x", 3600, 1);
   dropOld(sql, weekOf(now) - 15); // the first one leaves
   assert.equal(playTime(sql, now).hours, 3);
-  addTime(sql, now, "c", "x", 3600, true); addTime(sql, now, "c", "y", 40, false);
+  addTime(sql, now, "c", "x", 3600, 1); addTime(sql, now, "c", "y", 40, 0);
   const board = readBoard(sql, now, "c"); // the second one leaves too
   assert.deepEqual([board.players.length, board.me?.plays, board.people], [1, 1, 1]);
   assert.deepEqual(playTime(sql, now), { hours: 4, week: 1 });
@@ -544,13 +544,15 @@ test("only Neighbor's own tab gets the video, once, and only it can say how the 
   } finally { [g.window, g.location] = was; }
 });
 
-test("the time in each game counts all weeks, starts with what was there, and decides what is most played", () => {
-  const db = new DatabaseSync(":memory:"), sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
-  const week = 7 * 86_400_000, now = Date.UTC(2026, 11, 26);
-  db.exec("CREATE TABLE weekly (week INTEGER, player TEXT, game TEXT, plays INTEGER NOT NULL, seconds INTEGER NOT NULL, PRIMARY KEY (week, player, game)); INSERT INTO weekly VALUES (2970, 'a', 'x', 2, 100), (2970, 'b', 'x', 1, 50), (2970, 'a', 'y', 9, 40), (0, '', '', 5, 900)");
-  setUp(sql); assert.deepEqual(timeOf(sql), { x: 150, y: 40 });
-  setUp(sql); addTime(sql, now - 9 * week, "a", "y", 200, true); dropOld(sql, weekOf(now)); setUp(sql); // a restart changes nothing, and an old week leaves the board only
-  assert.deepEqual(timeOf(sql), { x: 150, y: 240 });
-  assert.deepEqual(rowsOf(CATALOG, { "feed-squeek": 540, "wheel-run": 2000 }).top.map((g) => g.id), ["wheel-run", "feed-squeek"]);
-  assert.deepEqual([20, 1800, 3600, 7500].map(playedFor), ["1 min played", "30 min played", "1 h played", "2 h 5 min played"]);
+test("the plays of the past are the stays or the paid rounds, whichever is more, and opened pages are gone", () => {
+  const db = new DatabaseSync(":memory:"), sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage, now = Date.UTC(2026, 11, 26);
+  setUp(sql); db.exec("CREATE TABLE plays (game TEXT PRIMARY KEY, n INTEGER NOT NULL); INSERT INTO plays VALUES ('squeek', 32), ('ships', 6), ('apex', 10); CREATE TABLE rounds (job TEXT, amount INTEGER)");
+  for (let i = 0; i < 13; i++) db.exec(`INSERT INTO rounds VALUES ('ships', ${i ? 400 : 0})`); // one round paid nothing
+  db.exec("INSERT INTO rounds VALUES ('fathom', 90)");
+  addTime(sql, now, "a", "squeek", 300, 4); addTime(sql, now, "b", "squeek", 200, 3); addTime(sql, now, "a", "ships", 1800, 5); addTime(sql, now, "a", "fathom", 500, 2);
+  recount(sql, now);
+  assert.deepEqual(Object.fromEntries((db.prepare("SELECT game, n FROM plays ORDER BY n DESC").all() as { game: string; n: number }[]).map((x) => [x.game, x.n])), { ships: 12, squeek: 7, fathom: 2 });
+  const board = readBoard(sql, now, "a"); assert.deepEqual(board.games.map((g) => [g.game, g.plays]), [["ships", 12], ["squeek", 7], ["fathom", 2]]);
+  assert.deepEqual(board.players.map((p) => p.plays), [11, 3]); assert.equal(playTime(sql, now).week, 2); // the rounds without a player are nobody on the board
+  assert.deepEqual(rowsOf(CATALOG, { "wheel-run": 7, "tiny-tow-truck": 7, "feed-squeek": 9 }).top.map((g) => g.id), ["feed-squeek", "tiny-tow-truck", "wheel-run"]); // the same number: the newer one is first
 });

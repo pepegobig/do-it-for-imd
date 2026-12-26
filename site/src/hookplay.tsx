@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { shortAddress as short } from "../shared/earn.ts";
 import { COOLDOWN_MS, type Live, type PlayRule, PLAYS, playState, type Side, type You } from "../shared/hookplay.ts";
-import { player } from "./arcade.tsx";
+import { player, roundOver } from "./arcade.tsx";
 import { AddressAsk, gameFrame, post } from "./earn.tsx";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -23,6 +23,7 @@ export function HookPlay({ job, rule, host, pot }: { job: string; rule: PlayRule
     const state = { ...s, pot, arcade: true }, text = JSON.stringify(state);
     if (s.phase === "over" && paid.current !== s.round) {
       paid.current = s.round;
+      if (s.yourMoves) roundOver();
       if (s.youWon) { setNote(address ? `You won! ${n(rule.win)} $DOITFORIMD come to ${short(address)} in about ten minutes.` : `You won! Add your address, and the next win pays ${n(rule.win)} $DOITFORIMD.`); void client.invalidateQueries({ queryKey: ["state"] }); }
       else if (s.yourMoves) setNote(s.won === "none" ? "Nobody won this round. The next one comes." : "This round is over. The next one comes.");
     }

@@ -2,7 +2,7 @@
 // orders. Everything else is the static page. No game runs on this origin: see own.ts and ../../play.
 import { DurableObject } from "cloudflare:workers";
 import type { Board, Built, Derby, Earned, Made, Season, State, Stats } from "../shared/types.ts";
-import { addTime, goodName, isPlayer, playTime, readBoard, setName, setUp, timeOf } from "./board.ts";
+import { addTime, goodName, isPlayer, playTime, readBoard, recount, setName, setUp } from "./board.ts";
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
@@ -40,7 +40,7 @@ const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], watch: [40, 60_000], r
 const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after this time
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 
-type Tab = { game: string | null; at: number; since: number; counted: number };
+type Tab = { game: string | null; at: number; since: number; counted: number; rounds: number; credit: number };
 interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; booked?: Awaited<ReturnType<typeof readBooked>>; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
 export interface Refusal { problem: string; status: number; coin?: string } // status 402: the donations have too little of this coin
 const zero = () => Object.fromEntries(GAME_IDS.map((g) => [g, 0])) as Record<string, number>;
@@ -57,7 +57,7 @@ export class Arcade extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     for (const table of [
       "plays (game TEXT PRIMARY KEY, n INTEGER NOT NULL)",
-      "tabs (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, game TEXT, since INTEGER NOT NULL, counted INTEGER NOT NULL)",
+      "tabs (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, game TEXT, since INTEGER NOT NULL, counted INTEGER NOT NULL, rounds INTEGER NOT NULL DEFAULT 0, credit INTEGER NOT NULL DEFAULT 0)", // rounds: finished since `since`. credit: plays that were counted for them
       "recent (id TEXT PRIMARY KEY, at INTEGER NOT NULL)", "quotes (visitor TEXT NOT NULL, at INTEGER NOT NULL)",
       "orders (id TEXT PRIMARY KEY, token TEXT NOT NULL, at INTEGER NOT NULL, slot INTEGER, job TEXT, done INTEGER NOT NULL DEFAULT 0)", // paid here, or perhaps paid. slot: not null for a free order
       "spent (id TEXT PRIMARY KEY, at INTEGER NOT NULL, visitor TEXT NOT NULL, what TEXT NOT NULL, gwei REAL NOT NULL DEFAULT 0)", // what the donations paid for in a day: "order <ticket>" or "press <id>"
@@ -75,8 +75,9 @@ export class Arcade extends DurableObject<Env> {
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_of ON rounds (job, at)");
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_due ON rounds (payout, address)");
-    for (const [table, column, type] of [["asked", "raw", "TEXT"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"]]) // tables from before 2026-12-25
+    for (const [table, column, type] of [["asked", "raw", "TEXT"], ["tabs", "rounds", "INTEGER NOT NULL DEFAULT 0"], ["tabs", "credit", "INTEGER NOT NULL DEFAULT 0"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"]]) // tables from before 2026-12-25
       if (!ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column).toArray().length) ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    if (!ctx.storage.kv.get("recounted")) { recount(ctx.storage.sql, Date.now()); ctx.storage.sql.exec("DROP TABLE IF EXISTS played"); ctx.storage.kv.put("recounted", Date.now()); }
   }
 
   private madeGames(): Made[] {
@@ -91,30 +92,33 @@ export class Arcade extends DurableObject<Env> {
     return sql.exec("INSERT INTO recent VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id", what, now).toArray().length > 0;
   }
 
-  /** A page says who is here. `active`: the player's window has the focus. A page that is only open does not count as played. A play counts after 40 seconds, for each
-   *  player by itself, so friends behind one internet address all count. */
-  ping(visitor: string, tab: string, game: string | null, active: boolean, player: string | null, bye: boolean): State {
+  /** A page says who is here. `active`: the player's window has the focus. A page that is only open does not count as played. `ended`: rounds that the player finished
+   *  since the last ping. Each one is a play, and a stay of 40 seconds without one is a play too. Friends behind one internet address all count. */
+  ping(visitor: string, tab: string, game: string | null, active: boolean, player: string | null, bye: boolean, ended = 0): State {
     const now = Date.now(), sql = this.ctx.storage.sql, id = `${visitor} ${tab} ${player ?? ""}`;
     if (game && !this.isGame(game)) game = null;
     sql.exec("DELETE FROM tabs WHERE at < ?", now - HERE_MS);
-    const was = sql.exec<Tab>("SELECT game, at, since, counted FROM tabs WHERE id = ?", id).toArray()[0];
+    const was = sql.exec<Tab>("SELECT game, at, since, counted, rounds, credit FROM tabs WHERE id = ?", id).toArray()[0];
     const { mine, all } = sql.exec<{ mine: number; all: number }>('SELECT COALESCE(SUM(visitor = ?), 0) mine, COUNT(*) "all" FROM tabs', visitor).one();
     if (was || (mine < TABS_PER_VISITOR && all < MAX_VISITORS)) {
       const same = was?.game === game;
       let counted = same ? was!.counted : 0;
       // The time since the last ping belongs to the game of that ping, also when the player has just left it. Nothing is written
       // before the play counts, and then the time from its start.
-      if (was?.game && player && active) {
-        const play = !was.counted && now - was.since >= COUNTS_AFTER_MS;
-        if (play && same) counted = 1;
-        if ((play || was.counted) && (isPlayer(sql, now, player) || this.may("player", visitor))) {
-          const fresh = play && this.first(`${player} ${was.game}`, now);
-          addTime(sql, now, player, was.game, Math.min(now - (play ? was.since : was.at), play ? 200_000 : 60_000) / 1000, fresh);
-          if (fresh) sql.exec("INSERT INTO plays VALUES (?, 1) ON CONFLICT(game) DO UPDATE SET n = n + 1", was.game);
+      let { rounds, credit } = was ?? { rounds: 0, credit: 0 };
+      if (was?.game && player) {
+        const stay = active && !was.counted && now - was.since >= COUNTS_AFTER_MS, over = Math.min(ended, 1 + Math.floor((now - was.at) / 10_000)); // no round is over in less than ten seconds
+        if (stay && same) counted = 1;
+        if ((stay || over > 0 || (active && was.counted)) && (isPlayer(sql, now, player) || this.may("player", visitor))) {
+          rounds += over;
+          const plays = Math.max(rounds, credit, stay && this.first(`${player} ${was.game}`, now) ? 1 : 0) - credit;
+          credit += plays;
+          addTime(sql, now, player, was.game, !active || !(stay || was.counted) ? 0 : Math.min(now - (stay ? was.since : was.at), stay ? 200_000 : 60_000) / 1000, plays);
+          if (plays) sql.exec("INSERT INTO plays VALUES (?, ?) ON CONFLICT(game) DO UPDATE SET n = n + excluded.n", was.game, plays);
         }
       }
       if (bye) sql.exec("DELETE FROM tabs WHERE id = ?", id);
-      else sql.exec("INSERT OR REPLACE INTO tabs VALUES (?, ?, ?, ?, ?, ?)", id, visitor, now, game, same ? was!.since : now, counted);
+      else sql.exec("INSERT OR REPLACE INTO tabs (id, visitor, at, game, since, counted, rounds, credit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, visitor, now, game, same ? was!.since : now, counted, same ? rounds : 0, same ? credit : 0);
     }
     return this.view();
   }
@@ -583,7 +587,7 @@ export class Arcade extends DurableObject<Env> {
       if (t.game) playing[t.game] = (playing[t.game] ?? 0) + 1;
     }
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
-    return { stats: snap?.stats ?? null, here: here.size, playing, plays, time: timeOf(this.ctx.storage.sql), derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
+    return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
       tokensPerImdusd: snap?.token?.per ?? null, pots: this.pots(made),
       pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
@@ -664,7 +668,7 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ error: "same_origin_only" }, 403);
     const body = await read(request, 1000);
     if (!body || typeof body.tab !== "string" || !/^[0-9a-f]{32}$/.test(body.tab)) return answer({ error: "bad_request" }, 400);
-    return answer(await arcade.ping(await visitorOf(request), body.tab, typeof body.game === "string" && /^[a-z0-9-]{1,40}$/.test(body.game) ? body.game : null, body.active !== false, await playerOf(body.player), body.bye === true));
+    return answer(await arcade.ping(await visitorOf(request), body.tab, typeof body.game === "string" && /^[a-z0-9-]{1,40}$/.test(body.game) ? body.game : null, body.active !== false, await playerOf(body.player), body.bye === true, Number.isInteger(body.ended) ? Math.max(0, body.ended as number) : 0));
   }
   if (path === "/api/board" && request.method === "POST") {
     const body = await read(request, 1000), player = await playerOf(body?.player);

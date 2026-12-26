@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { BUDGET, DAY_MOST, LEAST_SENT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
 import type { Earned } from "../shared/types.ts";
-import { count, useArcade } from "./arcade.tsx";
+import { count, roundOver, useArcade } from "./arcade.tsx";
 import { ask } from "./wallet.ts";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -61,7 +61,7 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
   const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = leftOf(rule);
   const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known);
   const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null);
-  const round = useRef<Round | null>(null), turn = useRef(0);
+  const round = useRef<Round | null>(null), turn = useRef(0), began = useRef(0); // began: when the game started its round, also without an address
 
   function begin(to: string): Round {
     const r: Round = { coins: 0, tasks: 0, name: null, id: post<{ round: string }>("/api/earn/start", { job, address: to }).then((out) => {
@@ -106,6 +106,8 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
       if (e.origin !== origin || e.source !== gameFrame()) return;
       const said = (e.data as { playToEarn?: string; n?: number } | null)?.playToEarn, here = now.current;
       if ((e.data as { arcade?: string } | null)?.arcade === "hello") return here.tellState();
+      if (said === "start") began.current = Date.now();
+      if (said === "end") { if (began.current && Date.now() - began.current >= 10_000) roundOver(); began.current = 0; }
       if (!said || here.mode !== "on") return;
       if (said === "end") return void here.finish();
       if (said === "start") { void here.finish(); if (!round.current) here.begin(here.address); return; }
