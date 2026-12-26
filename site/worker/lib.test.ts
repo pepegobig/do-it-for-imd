@@ -511,3 +511,34 @@ test("the label of games with a trading pool", () => {
   const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
   assert.ok(hooked(g)); assert.equal(ruleShort(g.earn!), "50 per win"); assert.match(g.line, /^Tug of war\. /);
 });
+
+import { clock as clockOf, fileName, gameLink, type Handoff, NEIGHBOR, postToNeighbor, shortName } from "../src/recorder.ts";
+test("the video of a game: its name, its file and its link", () => {
+  assert.deepEqual([0, 7400, 60_000, 120_000].map(clockOf), ["0:00", "0:07", "1:00", "2:00"]);
+  assert.equal(shortName("Penny Fathom: a submarine coin hunt", true), "Penny Fathom");
+  assert.equal(shortName("Squeek Runner: Big Cheese", false), "Squeek Runner: Big Cheese"); // another builder's whole name
+  assert.equal(shortName(": odd", true), ": odd");
+  assert.deepEqual([fileName("Swarm Derby!", "video/mp4;codecs=avc1.64002A,opus"), fileName("???", "video/webm")], ["swarm-derby-gameplay.mp4", "game-gameplay.webm"]);
+});
+test("only Neighbor's own tab gets the video, once, and only it can say how the post ended", () => {
+  const hears: ((e: unknown) => void)[] = [], got: { message: Record<string, unknown>; to: string }[] = [], said: Handoff[] = [], tab = { postMessage: (message: Record<string, unknown>, to: string) => got.push({ message, to }) };
+  let opened = "", popups = true;
+  const g = globalThis as Record<string, unknown>, was = [g.window, g.location];
+  g.location = { origin: "https://do-it-for-imd.swarmderby.workers.dev", pathname: "/play/d5195e19-e3e0-418f-a3ef-a8d6e38b0669" };
+  g.window = { open: (url: string, how: string) => { opened = `${url} ${how}`; return popups ? tab : null; }, addEventListener: (_: string, f: (e: unknown) => void) => hears.push(f), removeEventListener: (_: string, f: (e: unknown) => void) => { if (hears.includes(f)) hears.splice(hears.indexOf(f), 1); } };
+  const say = (data: unknown, origin = NEIGHBOR, source: unknown = tab) => { for (const f of [...hears]) f({ data, origin, source }); }, file = new Blob(["x"], { type: "video/mp4" });
+  try {
+    assert.equal(gameLink(), "https://do-it-for-imd.swarmderby.workers.dev/play/d5195e19-e3e0-418f-a3ef-a8d6e38b0669");
+    const post = () => postToNeighbor({ file, title: "Penny Fathom gameplay", link: gameLink(), onState: (h) => said.push(h) });
+    post(); assert.equal(opened, "https://neighborslobby.com/post-gameplay _blank");
+    say({ neighborPost: 1, type: "ready" }, "https://evil.example"); say({ neighborPost: 1, type: "ready" }, NEIGHBOR, {}); say({ type: "ready" }); say(null);
+    assert.equal(got.length, 0);
+    say({ neighborPost: 1, type: "ready" }); say({ neighborPost: 1, type: "ready" }); // it repeats until the video arrives
+    assert.deepEqual(got, [{ message: { neighborPost: 1, type: "video", file, title: "Penny Fathom gameplay", link: gameLink() }, to: NEIGHBOR }]);
+    say({ neighborPost: 1, type: "received" }); say({ neighborPost: 1, type: "posted", url: "https://neighborslobby.com/v/1" }, "https://evil.example"); say({ neighborPost: 1, type: "posted", url: "https://neighborslobby.com/v/1" });
+    assert.deepEqual(said, [{ state: "opening" }, { state: "received" }, { state: "posted", url: "https://neighborslobby.com/v/1" }]); assert.equal(hears.length, 0);
+    said.length = 0; post(); say({ neighborPost: 1, type: "posted", url: "javascript:alert(1)" }); assert.deepEqual(said.at(-1), { state: "posted", url: null }); // no other link than Neighbor's own
+    post(); say({ neighborPost: 1, type: "refused", reason: "too_large" }); assert.deepEqual(said.at(-1), { state: "too_large" });
+    popups = false; post(); assert.deepEqual(said.at(-1), { state: "blocked" }); assert.equal(hears.length, 0);
+  } finally { [g.window, g.location] = was; }
+});

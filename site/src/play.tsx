@@ -1,7 +1,7 @@
 // The player. It fills the window and stays open while the visitor moves from game to game, so only the game changes.
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Add, type FreeKind, frameUrl, type Game, hooked, nextGame, openAdds, remixable } from "../shared/catalog.ts";
 import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
@@ -11,6 +11,8 @@ import { GameSwap } from "./gameswap.tsx";
 import { HookPlay } from "./hookplay.tsx";
 import { lendWallet } from "./bridge.ts";
 import { needMore } from "./more.tsx";
+import { RecordPanel, useRecording } from "./record.tsx";
+import { canRecord, clock, MAX_MS } from "./recorder.ts";
 import { NotFound } from "./main.tsx";
 
 /** No game runs on this site's origin. Other builders' games are also in a sandbox, so they cannot move the visitor away, and
@@ -135,6 +137,8 @@ export function Play() {
   const state = useArcade(), people = state?.playing[id] ?? 0, add = openAdds(state?.season, Date.now()).find((a) => a.id === id);
   const next = game && nextGame(games, game.id), nextUrl = next && !next.away ? frameUrl(next) : undefined, nextArt = next?.art;
   usePlaying(game?.id ?? null);
+  const rec = useRecording(() => setOpen(null), () => setOpen("record")), { stop } = rec, kept = rec.clip && rec.handoff?.state !== "posted";
+  useLayoutEffect(() => stop, [id, round, stop]); // the next game and a restart make a new box, and the crop is lost
   useEffect(() => {
     setOpen(null); setCopied(false);
     if (!nextUrl) return;
@@ -146,6 +150,11 @@ export function Play() {
   }, [game?.id, nextUrl, nextArt]);
   if (!game || !next) return state ? <NotFound /> : <header className="intro"><h1>Loading</h1></header>;
   function restart() { setOpen(null); setRound(round + 1); }
+  function record() {
+    if (rec.ms !== null) return stop();
+    if (open === "record" || kept || !canRecord()) return setOpen(open === "record" ? null : "record"); // the last video, or why this browser cannot record
+    rec.start(game!);
+  }
   async function share() {
     try { await navigator.clipboard.writeText(location.href); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address bar has the same link */ }
   }
@@ -157,7 +166,7 @@ export function Play() {
         {game.play && game.earn ? <HookPlay key={game.id} job={game.job!} rule={game.play} host={frameUrl(game)} pot={leftOf(game.earn)} /> : game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
         {game.earn && hooked(game) && <GameSwap key={`swap ${game.id}`} id={game.id} host={frameUrl(game)} pool={game.pool} hook={game.hook} swaps={game.swaps} pot={leftOf(game.earn)} moves={!!game.play} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
-        {open === "record" && <aside className="details" aria-label="Record"><h2>Record</h2><p>Coming soon: save the last moments of your game as a clip and post it on Neighbor.</p></aside>}
+        {open === "record" && <RecordPanel rec={rec} game={game} close={() => setOpen(null)} />}
         {open === "yours" && <Yours game={game} add={add} close={() => setOpen(null)} restart={restart} />}
         {open === "details" && <Details game={game}><button type="button" className="button dark" onClick={restart}>Restart</button><button type="button" className="button dark" onClick={() => void share()}>{copied ? "Link copied" : "Share"}</button></Details>}
       </div>
@@ -167,7 +176,7 @@ export function Play() {
         <button type="button" aria-expanded={open === "games"} onClick={() => setOpen(open === "games" ? null : "games")}><Icon.Grid /><span>All games</span></button>
         <button type="button" className="wide" onClick={restart}><Icon.Restart /><span>Restart</span></button>
         <button type="button" className="rail-yours" aria-expanded={open === "yours"} onClick={() => setOpen(open === "yours" ? null : "yours")}>{!add && remixable(game) ? <Icon.Remix /> : <Icon.Plus />}<span>{add?.button ?? (remixable(game) ? "Remix" : "Make it yours")}</span></button>
-        <button type="button" aria-expanded={open === "record"} onClick={() => setOpen(open === "record" ? null : "record")}><Icon.Record /><span>Record</span><small>soon</small></button>
+        {!game.away && <button type="button" className="rail-record" data-on={rec.ms !== null || undefined} aria-expanded={open === "record"} onClick={record}><Icon.Record />{rec.ms !== null ? <><span>Stop</span><i>{clock(rec.ms)} / {clock(MAX_MS)}</i></> : <span>{kept ? "Your video" : "Record"}</span>}</button>}
         <button type="button" className="wide" onClick={() => void share()}><Icon.Share /><span>{copied ? "Link copied" : "Share"}</span></button>
         <button type="button" aria-expanded={open === "details"} onClick={() => setOpen(open === "details" ? null : "details")}><Icon.Info /><span>Details</span></button>
         <p>{people > 0 ? `${people} playing` : ""}</p>
