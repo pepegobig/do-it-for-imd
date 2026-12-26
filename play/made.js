@@ -3,6 +3,7 @@
 // The arcade's own policy (frame-src in ../site/public/_headers) keeps a game from filling its frame with another site, and a
 // direct visit goes to the arcade.
 // Only orders that were sent from the arcade are shown: its Worker knows them (service binding ARCADE).
+import { addToList, addToPage } from "./levels.js";
 import { badPath, FRAMES, GAME_SWAP, PLAY_TO_EARN, SITE, text } from "./shared.js";
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, LABEL = /^[a-z0-9-]{1,63}$/;
@@ -28,6 +29,17 @@ async function known(env, id) {
   return yes;
 }
 
+/** The levels that players added to this game. Nothing is ever worth a broken game, so a failure means none. */
+const added = new Map(); // game -> { at, levels }
+async function levelsOf(env, id) {
+  const was = added.get(id);
+  if (was && Date.now() - was.at < 60_000) return was.levels;
+  const levels = await env.ARCADE.fetch(`${SITE}/api/levels/${id}`).then(async (r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (added.size > 200) added.clear();
+  added.set(id, { at: Date.now(), levels: Array.isArray(levels) ? levels : (was?.levels ?? []) });
+  return added.get(id).levels;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url), m = /^\/made\/([^/]+)(\/.*)?$/.exec(url.pathname);
@@ -39,12 +51,17 @@ export default {
     if (!(await known(env, id))) return text("This game was not ordered on Do It For IMD.", 404);
     const game = await find(id);
     if (!game) return text("This game is not ready yet.", 404);
+    const send = (body, type, age = 300) => new Response(body, { headers: {
+      "content-type": type, "content-security-policy": POLICY, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": `public, max-age=${age}`,
+    } });
+    const file = /^\/levels\/([a-z0-9-]+)\.(json|js)$/.exec(m[2]), levels = file || /^\/(?:index\.html)?$/.test(m[2]) ? await levelsOf(env, id) : [];
+    const level = file && levels.find((l) => l.id === file[1] && l.ext === file[2]);
+    if (level) return send(level.text, `${level.ext === "js" ? "text/javascript" : "application/json"}; charset=utf-8`);
     const r = await fetch(`https://${game.site}.imd.site${m[2]}`, { method: request.method, redirect: "manual", cf: { cacheTtl: 300, cacheEverything: true } });
     if (r.status !== 200) return text("Not found", 404);
     const type = r.headers.get("content-type") ?? "application/octet-stream";
-    const page = new Response(r.body, { headers: {
-      "content-type": type, "content-security-policy": POLICY, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "public, max-age=300",
-    } });
+    const list = file?.[1] === "index", change = list ? addToList : !file && type.includes("text/html") ? addToPage : null;
+    const page = send(change && levels.length ? change(await r.text(), levels) : r.body, type, change ? 60 : 300); // a new level shows up within two minutes
     return game.first && type.includes("text/html") ? new HTMLRewriter().on("head", { element: (e) => e.prepend(game.first, { html: true }) }).transform(page) : page;
   },
 };

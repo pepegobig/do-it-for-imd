@@ -44,8 +44,12 @@ export interface Season {
 export interface BoardRow { rank: number; name: string; plays: number; games: number; minutes: number; me: boolean }
 export interface Board { players: BoardRow[]; me: BoardRow | null; name: string | null; games: { game: string; plays: number; minutes: number }[]; people: number; endsAt: number; earners: { wallet: string; tokens: number; rounds: number }[] }
 
-/** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far. */
-export interface Made { earn?: Rule & Partial<Pot>; job: string; hook?: HookRule; play?: PlayRule; kind: "game" | "remix"; name: string; of?: string; added: string; source: string | null; cover: boolean }
+/** A finished game that a visitor ordered on this site. earn: it is play to earn, and it gave away this many DOITFORIMD so far.
+ *  levels: its levels are files, so players can order more of them (../worker/levels.ts). added levels: `more`. */
+export interface Made { levels?: LevelFile | null; more?: number; earn?: Rule & Partial<Pot>; job: string; hook?: HookRule; play?: PlayRule; kind: "game" | "remix"; name: string; of?: string; added: string; source: string | null; cover: boolean }
+
+/** json: a file that levels/index.json lists. js: a script with a tag in the page. */
+export type LevelFile = "json" | "js";
 
 /** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
  *  round short, if anything did. paid: null when an earlier payment took it along. */

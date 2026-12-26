@@ -2,7 +2,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Add, type FreeKind, frameUrl, type Game, hooked, nextGame, openAdds, remixable } from "../shared/catalog.ts";
+import { type Add, addTo, type FreeKind, frameUrl, type Game, hooked, nextGame, remixable } from "../shared/catalog.ts";
 import { pressEnded, pressId, useArcade, useGames, usePlaying } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import * as Icon from "./icons.tsx";
@@ -23,7 +23,7 @@ const SANDBOX: Record<Game["kind"], string | undefined> = {
 };
 
 /** A game under its poster. The poster stays until the game has loaded, so a change of game never shows an empty page. */
-export function Frame({ url, title, poster, kind, game }: { url: string; title: string; poster?: ReactNode; kind: Game["kind"]; game?: Game }) {
+function Frame({ url, title, poster, kind, game }: { url: string; title: string; poster?: ReactNode; kind: Game["kind"]; game?: Game }) {
   const ref = useRef<HTMLIFrameElement>(null);
   useEffect(() => (game && ref.current ? lendWallet(ref.current, game) : undefined), [game]);
   const [ready, setReady] = useState(false);
@@ -104,7 +104,7 @@ function Yours({ game, add, close, restart }: { game: Game; add: Add | undefined
       <div className="panel-head"><h2>Make it yours</h2><button type="button" className="ghost" onClick={close}>Close</button></div>
       {add && (
         <section><h3>{add.title}</h3><p>{add.what}</p><p className="soft">{add.price}</p>
-          {add.to === "levels" ? <Link to="/make" search={{ kind: "level" }} className="button">{add.action}</Link> : add.free ? <FreeText key={game.id} kind={add.free} add={add} close={close} restart={restart} /> : <button type="button" className="button" onClick={close}>{add.action}</button>}
+          {add.to === "levels" ? <Link to="/make" search={{ kind: "level", ...(game.job ? { of: game.job } : {}) }} className="button">{add.action}</Link> : add.free ? <FreeText key={game.id} kind={add.free} add={add} close={close} restart={restart} /> : <button type="button" className="button" onClick={close}>{add.action}</button>}
         </section>
       )}
       {remixable(game) && (
@@ -133,10 +133,15 @@ function Details({ game, children }: { game: Game; children: ReactNode }) {
 }
 
 export function Play() {
-  const { game: id } = useParams({ strict: false }) as { game: string };
-  const games = useGames(), game = games.find((g) => g.id === id || g.job === id), go = useNavigate();
+  const { game } = useParams({ strict: false }) as { game: string };
+  return <Player id={game} />;
+}
+
+/** `fresh`: a game that was finished a moment ago, so it is not in the list yet. */
+export function Player({ id, fresh }: { id: string; fresh?: Game }) {
+  const games = useGames(), game = games.find((g) => g.id === id || g.job === id) ?? fresh, go = useNavigate();
   const [round, setRound] = useState(0), [open, setOpen] = useState<"games" | "details" | "yours" | "record" | null>(null), [copied, setCopied] = useState(false);
-  const state = useArcade(), people = state?.playing[id] ?? 0, add = openAdds(state?.season, Date.now()).find((a) => a.id === id);
+  const state = useArcade(), people = state?.playing[game?.id ?? id] ?? 0, add = game && addTo(game, state?.season, Date.now());
   const next = game && nextGame(games, game.id), nextUrl = next && !next.away ? frameUrl(next) : undefined, nextArt = next?.art;
   usePlaying(game?.id ?? null);
   const rec = useRecording(() => setOpen(null), () => setOpen("record")), { stop } = rec, kept = rec.clip && rec.handoff?.state !== "posted";

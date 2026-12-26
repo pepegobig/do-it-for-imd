@@ -39,7 +39,7 @@ export function How() {
   const state = useArcade(), games = useGames(), pool = state?.pool, d = state?.derby, s = state?.stats;
   const scores: [string, [string, number | string | undefined][]][] = [
     ["The arcade", [["games to play", state && games.length], ["plays", state && Object.values(state.plays).reduce((sum, n) => sum + n, 0)], ["hours played", s?.hours], ["players this week", s?.week]]],
-    ["Made by players", [["games made", state && games.filter((g) => g.kind === "made").length], ["levels and ballparks added", state?.built.length], ["orders to the swarm", s?.orders], ["of them paid by the pot", s?.free]]],
+    ["Made by players", [["games made", state && games.filter((g) => g.kind === "made").length], ["levels and ballparks added", state && state.built.length + state.made.reduce((sum, g) => sum + (g.more ?? 0), 0)], ["orders to the swarm", s?.orders], ["of them paid by the pot", s?.free]]],
     ["$DOITFORIMD", [["earned by playing", s?.earned], ["rounds that paid", s?.rounds], ["wallets that earned", s?.earners], ["swaps with our buttons", state?.clicks.total]]],
     ["Swarm Derby", [["turns bought", d?.turns], ["IMD spent on turns", d?.spent], ["IMD burned", d?.burned], ["IMD in the slam vault", d?.slamVault]]],
   ];

@@ -18,7 +18,8 @@ import { idOf } from "../shared/uniswap.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
-import { jobView, madeGame, openOrder, OrderError, orderStatus, own, payOrder } from "./orders.ts";
+import { type Level, LevelError, MOST_LEVELS, readLevel } from "./levels.ts";
+import { type Grow, jobView, levelJob, levelsIn, madeGame, openOrder, OrderError, orderStatus, own, payOrder } from "./orders.ts";
 
 interface Env { ARCADE: DurableObjectNamespace<Arcade>; ASSETS: Fetcher; FREE_WALLET: string; FREE_KEY?: string }
 
@@ -39,6 +40,7 @@ const HOUR = 3_600_000;
 const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], watch: [40, 60_000], round: [40, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
 const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after this time
 const AT_ONCE = 6; // orders that one refresh asks IMD about
+const DELIVERY_MS = 6 * HOUR; // a finished level whose repository is not there after this time has none
 
 type Tab = { game: string | null; at: number; since: number; counted: number; rounds: number; credit: number };
 interface Snapshot { derby: Derby | null; season?: Season | null; pool?: Pool | null; gifts?: string; token?: TokenNumbers | null; booked?: Awaited<ReturnType<typeof readBooked>>; built: Built[]; ordersRunning: number; stats?: Stats; asOf: number }
@@ -65,6 +67,7 @@ export class Arcade extends DurableObject<Env> {
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order. job: empty until it is sent
       "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT, raw TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
+      "levels (job TEXT PRIMARY KEY, game TEXT NOT NULL, at INTEGER NOT NULL, id TEXT NOT NULL, level TEXT NOT NULL)", // levels that players added to those games, as JSON of Level. job: the order of the level
       // Rounds in play to earn games, with the game's rule. payout: null while the round runs, '' when its tokens wait, and then the id of their payment in "asked".
       // The pools of visitors' games in the arcade's hook (../../hook). n: the game's number there. The owner's games have theirs in the catalog.
       "pools (job TEXT PRIMARY KEY, n INTEGER NOT NULL UNIQUE, open INTEGER NOT NULL DEFAULT 0)",
@@ -81,7 +84,54 @@ export class Arcade extends DurableObject<Env> {
   }
 
   private madeGames(): Made[] {
-    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job));
+    const more = new Map<string, number>();
+    for (const l of this.ctx.storage.sql.exec<{ job: string; game: string }>("SELECT job, game FROM levels")) if (!HIDDEN.includes(l.job)) more.set(l.game, (more.get(l.game) ?? 0) + 1);
+    return this.ctx.storage.sql.exec<{ game: string }>("SELECT game FROM made ORDER BY at DESC LIMIT 200").toArray().map((r) => JSON.parse(r.game) as Made).filter((g) => !HIDDEN.includes(g.job)).map((g) => (g.levels ? { ...g, more: more.get(g.job) ?? 0 } : g));
+  }
+  /** The levels that players added to a game, oldest first. The host of the games puts them in. */
+  levelsOf(game: string): Level[] {
+    return this.ctx.storage.sql.exec<{ job: string; level: string }>("SELECT job, level FROM levels WHERE game = ? ORDER BY at, id LIMIT ?", game, MOST_LEVELS).toArray().filter((l) => !HIDDEN.includes(l.job)).map((l) => JSON.parse(l.level) as Level);
+  }
+  /** What a level order needs to know about its game, or why the game takes no level. */
+  mayGrow(job: string): Grow | { problem: string } {
+    const g = this.madeGames().find((m) => m.job === job);
+    if (!g?.levels || !g.source) return { problem: "This game does not take new levels." };
+    if ((g.more ?? 0) >= MOST_LEVELS) return { problem: `Players added ${MOST_LEVELS} levels to this game, and it has no room for more. You can remix it.` };
+    return { job, name: g.name, levels: g.levels, earn: !!g.earn, source: g.source };
+  }
+  /** How far a finished level order is: in the game, on its way, or not usable. */
+  levelState(job: string): "in" | "waiting" | "refused" {
+    const sql = this.ctx.storage.sql;
+    return sql.exec("SELECT 1 FROM levels WHERE job = ?", job).toArray().length ? "in" : sql.exec("SELECT 1 FROM orders WHERE job = ? AND done = 1", job).toArray().length ? "refused" : "waiting";
+  }
+  /** Takes the level out of the repository that IMD delivered. True when nothing more has to be done for this order. */
+  private async addLevel(order: string, now: number): Promise<boolean> {
+    const sql = this.ctx.storage.sql;
+    try {
+      const j = await levelJob(order), first = j ? 0 : (this.ctx.storage.kv.get<number>(`level:${order}`) ?? now);
+      if (!j) {
+        if (now - first > DELIVERY_MS) throw new LevelError("IMD delivered no repository");
+        this.ctx.storage.kv.put(`level:${order}`, first);
+        return false;
+      }
+      const level = await readLevel(j, j.repo, j.commit);
+      sql.exec("INSERT INTO levels VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", order, j.of, now, level.id, JSON.stringify(level));
+      log("level_added", { job: order, game: j.of, level: level.id });
+    } catch (e) {
+      if (!(e instanceof LevelError)) throw e;
+      log("level_refused", { job: order, error: e.message });
+    }
+    this.ctx.storage.kv.delete(`level:${order}`);
+    return true;
+  }
+  /** Finds out once for each game if its levels are files. */
+  private async lookForLevels() {
+    const sql = this.ctx.storage.sql, open = sql.exec<{ job: string; game: string }>("SELECT job, game FROM made ORDER BY at DESC").toArray().filter((r) => (JSON.parse(r.game) as Made).levels === undefined).slice(0, 3);
+    await Promise.all(open.map(async ({ job, game }) => {
+      const levels = await levelsIn(job);
+      sql.exec("UPDATE made SET game = ? WHERE job = ?", JSON.stringify({ ...(JSON.parse(game) as Made), levels } satisfies Made), job);
+      log("levels_looked", { job, levels });
+    }).map((p) => p.catch((e) => log("levels_failed", { error: String(e) }))));
   }
   private isGame(id: string): boolean { return GAME_IDS.includes(id) || this.ctx.storage.sql.exec("SELECT 1 FROM made WHERE job = ?", id).toArray().length > 0; }
 
@@ -557,7 +607,8 @@ export class Arcade extends DurableObject<Env> {
           sql.exec("INSERT INTO made VALUES (?, ?, ?) ON CONFLICT DO NOTHING", o.job, now, JSON.stringify(game));
           log("game_added", { job: o.job, name: game.name });
         }
-        if (j.playable || ["blocked", "cancelled"].includes(j.state) || (j.kind === "level" && j.state === "completed")) sql.exec("UPDATE orders SET done = 1 WHERE id = ?", o.id);
+        const built = j.kind === "level" && j.state === "completed" && (!j.of || (await this.addLevel(o.job, now)));
+        if (j.playable || built || ["blocked", "cancelled"].includes(j.state)) sql.exec("UPDATE orders SET done = 1 WHERE id = ?", o.id);
       }),
     ].map((p) => p.catch((e) => log("follow_failed", { error: String(e) }))));
   }
@@ -627,6 +678,7 @@ export class Arcade extends DurableObject<Env> {
       keep("ballparks", () => readBallparks((old?.built ?? []).filter((b) => b.kind === "ballpark")), (old?.built ?? []).filter((b) => b.kind === "ballpark")),
       keep("orders", ordersRunning, old?.ordersRunning ?? 0),
       this.followOrders(now),
+      this.lookForLevels(),
     ]);
     for (const b of levels) {
       if (!b.job) continue;
@@ -736,9 +788,15 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     }
   }
   const job = /^\/api\/job\/([^/]+)$/.exec(path);
-  if (job && request.method === "GET") return (await arcade.knows(job[1]!)) ? answer(await jobView(job[1]!)) : answer({ problem: "This order was not made here." }, 404);
+  if (job && request.method === "GET") {
+    if (!(await arcade.knows(job[1]!))) return answer({ problem: "This order was not made here." }, 404);
+    const view = await jobView(job[1]!);
+    return answer(view.of && view.state === "completed" ? { ...view, level: await arcade.levelState(job[1]!) } : view);
+  }
   const known = /^\/api\/known\/([^/]+)$/.exec(path); // asked by the host of visitor games (../../play/made.js)
   if (known && request.method === "GET") return answer({ known: await arcade.knows(known[1]!) });
+  const levels = /^\/api\/levels\/([0-9a-f-]{36})$/.exec(path); // asked by the same host
+  if (levels && request.method === "GET") return answer(await arcade.levelsOf(levels[1]!));
   if (path.startsWith("/api/order") && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "Orders work only on this site." }, 403);
     const body = await read(request, 12_000);
@@ -746,6 +804,9 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (path === "/api/order" || path === "/api/order/free") {
       const visitor = await visitorOf(request);
       if (!(await arcade.may("quote", visitor))) return answer({ problem: "IMD takes only a few orders a minute. Please try again in a minute." }, 429);
+      const game = body.kind === "level" && typeof body.of === "string" ? await arcade.mayGrow(body.of) : null;
+      if (game && "problem" in game) return answer(game, 422);
+      body.game = game; // what the visitor sent under this name is gone
       if (path === "/api/order/free") return answer(await freeOrder(body, env.FREE_KEY, visitor, arcade));
       const offer = await openOrder(body);
       await arcade.offer(offer.id, offer.token);

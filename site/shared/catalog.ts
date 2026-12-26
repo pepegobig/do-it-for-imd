@@ -31,6 +31,8 @@ export interface Game {
   pool?: number; // its number in the arcade's hook (../../hook), when its pool is open
   swaps?: Swaps;
   earn?: Made["earn"]; // made, and the owner's own: play to earn
+  levels?: Made["levels"]; // made: players can order new levels for it
+  more?: number; // how many they added
 }
 /** Games that anybody can add something to today, by name. */
 export interface Add {
@@ -46,14 +48,18 @@ export interface Add {
 }
 /** What the donations can pay for in other builders' projects: a wish on the tree, a wish for changeme. */
 export type FreeKind = "wish" | "change";
+const PRICE_TEXT = "Free while the donations last, or 0.5 IMD from your wallet";
 export const ADDS: Add[] = [
   { id: "changeme", button: "Change it", title: "Change this website", what: "Make a wish, and the swarm changes the site for everybody.", price: "From 0.1 IMD on Ethereum", action: "Make a wish", to: "game", free: "change", ask: "make the title rainbow" },
-  { id: "feed-squeek", button: "Levels and remix", title: "Add a level", what: "Describe a room and choose the weapon. The swarm builds the level.", price: "Free while the donations last, or 0.5 IMD from your wallet", action: "Order a level", to: "levels" },
+  { id: "feed-squeek", button: "Levels and remix", title: "Make a new level", what: "Describe a room and choose the weapon. The swarm builds the level.", price: PRICE_TEXT, action: "Make a level", to: "levels" },
   { id: "christmas-tree", button: "Add a wish", title: "Hang an ornament", what: "Your wish becomes an ornament on the tree that everybody shares.", price: "From 0.001 ETH. No refunds.", action: "Hang a wish", to: "game", free: "wish", ask: "I wish for snow in Bangkok" },
   { id: "swarm-derby", button: "Levels and remix", title: "Add a ballpark", what: "Win tomorrow's ballpark: you name the creature at bat and the stadium. The swarm draws both.", price: "A daily auction in the game, from 2 IMD on Robinhood Chain. Press Auction there.", action: "Bid in the game", to: "game" },
 ];
 /** What people can add to today. The tree closes with the season. */
 export const openAdds = (season: Season | null | undefined, now: number) => ADDS.filter((a) => a.id !== "christmas-tree" || (!!season?.tree.open && season.tree.closesAt > now));
+/** What people can add to this game: its own entry above, or a level when the levels of a visitor's game are files. */
+export const addTo = (game: Game, season: Season | null | undefined, now: number): Add | undefined => openAdds(season, now).find((a) => a.id === game.id)
+  ?? (game.levels ? { id: game.id, button: "Levels and remix", title: "Make a new level", what: `Describe a level for ${game.name}. The swarm builds it, and then everybody can play it in the game.${game.more ? ` Players added ${game.more} so far.` : ""}`, price: PRICE_TEXT, action: "Make a level", to: "levels" } : undefined);
 /** The owner's choice of 2026-12-24: donations go to the wallet that already pays for the site's swarm orders. */
 export const DONATE = "0xc3F59E5dD9e8D8a74631c0ea68E38fD49FF1b04b";
 export const SWARM = "https://imd.fun/";
@@ -150,7 +156,7 @@ export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
     id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.play ? `${PLAYS[m.play.kind].name}. ${PLAYS[m.play.kind].what}` : m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : "A player's idea, built by the IMD swarm.",
-    controls: m.play ? "Two buttons, or the left and right arrow keys." : "Follow the keys shown in the game.", money: m.play ? `Free to play, because the donations make the swaps. A win pays ${m.play.win} $DOITFORIMD, while the pot lasts.` : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.play ? { play: m.play, earn: { coin: 0, task: m.play.win, says: `${m.play.win} $DOITFORIMD for a win` } } : m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}),
+    controls: m.play ? "Two buttons, or the left and right arrow keys." : "Follow the keys shown in the game.", money: m.play ? `Free to play, because the donations make the swaps. A win pays ${m.play.win} $DOITFORIMD, while the pot lasts.` : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.play ? { play: m.play, earn: { coin: 0, task: m.play.win, says: `${m.play.win} $DOITFORIMD for a win` } } : m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}), ...(m.levels ? { levels: m.levels, more: m.more ?? 0 } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}),
   }));
   const all = [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];

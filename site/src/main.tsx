@@ -50,7 +50,7 @@ const router = createRouter({
     getParentRoute: () => root, path: "/remix/$game", component: Remix, validateSearch: (q: Record<string, unknown>): { earn?: true } => (q.earn === true ? { earn: true } : {}),
   }), createRoute({
     getParentRoute: () => root, path: "/make", component: Make,
-    validateSearch: (q: Record<string, unknown>): { kind?: "level" | "hook"; hook?: true; earn?: true; like?: string } => ({ ...(q.kind === "level" || q.kind === "hook" ? { kind: q.kind } : {}), ...(q.hook === true ? { hook: true } : {}), ...(q.earn === true ? { earn: true as const } : {}), ...(typeof q.like === "string" && findGame(q.like) ? { like: q.like } : {}) }),
+    validateSearch: (q: Record<string, unknown>): { kind?: "level" | "hook"; hook?: true; earn?: true; like?: string; of?: string } => ({ ...(q.kind === "level" || q.kind === "hook" ? { kind: q.kind } : {}), ...(q.hook === true ? { hook: true } : {}), ...(q.earn === true ? { earn: true as const } : {}), ...(typeof q.like === "string" && findGame(q.like) ? { like: q.like } : {}), ...(q.kind === "level" && typeof q.of === "string" && /^[0-9a-f-]{36}$/.test(q.of) ? { of: q.of } : {}) }),
   }), createRoute({
     getParentRoute: () => root, path: "/levels", beforeLoad: () => { throw redirect({ to: "/make", search: { kind: "level" } }); }, // the address of the old level page
   }), createRoute({

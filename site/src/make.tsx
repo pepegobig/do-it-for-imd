@@ -1,22 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { findGame, MADE_HOST, ownHost, remixable } from "../shared/catalog.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { findGame, ownHost, remixable, withMade } from "../shared/catalog.ts";
 import type { Rule } from "../shared/earn.ts";
 import type { HookRule } from "../shared/hook.ts";
 import { type PlayKind, PLAYS, type PlayRule, SIZES, WIN } from "../shared/hookplay.ts";
-import { count, useArcade, useGames, usePlaying } from "./arcade.tsx";
+import { count, useArcade, useGames } from "./arcade.tsx";
 import { Art } from "./art.tsx";
-import { Earn, leftOf } from "./earn.tsx";
 import { Extras, extrasFor, type ExtrasForm, extrasOrder } from "./extras.tsx";
-import { GameSwap } from "./gameswap.tsx";
-import { HookPlay } from "./hookplay.tsx";
 import { ORDER_PRICE } from "./games.ts";
 import { IDEAS, WORLDS } from "./ideas.ts";
-import { LevelOrder, LevelSteps } from "./levels.tsx";
+import { GameLevel, LevelOrder, LevelSteps } from "./levels.tsx";
 import { NotFound } from "./main.tsx";
 import { type Kind, PayButtons, savedOrders, usePay } from "./order.tsx";
-import { Frame } from "./play.tsx";
+import { Player } from "./play.tsx";
 
 const LOOKS = ["Surprise me", "Pixel art", "Cartoon", "Neon", "Paper cut-out", "Clean and simple"];
 
@@ -51,12 +48,13 @@ function useResume(resume: () => void) {
 }
 
 export function Make() {
-  const { kind, earn, hook, like } = useSearch({ strict: false }) as { kind?: "level" | "hook"; earn?: true; hook?: true; like?: string }, level = kind === "level", pure = kind === "hook", go = useNavigate();
+  const { kind, earn, hook, like, of } = useSearch({ strict: false }) as { kind?: "level" | "hook"; earn?: true; hook?: true; like?: string; of?: string }, level = kind === "level", pure = kind === "hook", go = useNavigate();
   const [rule, setRule] = useState<{ kind: PlayKind; size: 0 | 1 | 2; win: string }>({ kind: "tug", size: 0, win: String(WIN.usual) });
   const [idea, setIdea] = useState(() => { const g = like ? findGame(like) : undefined; return g ? `A new game with this idea: ${g.line} ` : ""; }), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [extras, setExtras] = useState(() => extrasFor(undefined, earn, hook));
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
   useResume(resume);
-  const mine = savedOrders();
+  const mine = savedOrders(), state = useArcade(), grows = useGames().find((g) => g.job === of);
+  if (level && of && state && !grows?.levels) return <header className="intro"><h1>No new levels here</h1><p>The levels of this game are not files that the swarm can add to. You can remix the game instead. <Link to="/remix/$game" params={{ game: of }}>Remix it</Link></p></header>;
   const start = ([n, i]: [string, string]) => { setIdea(i); setName(n); setError(""); };
   function any() { const others = IDEAS.filter(([n]) => n !== name); start(others[Math.floor(Math.random() * others.length)]!); }
   const turn = (to?: "hook") => { setError(""); setIdea(""); setName(""); void go({ to: "/make", search: to ? { kind: to } : {}, replace: true, resetScroll: false }); };
@@ -75,13 +73,13 @@ export function Make() {
   return (
     <>
       <header className="intro">
-        <h1>{level ? "Add a level" : "Make a game"}</h1>
-        <p>{level ? "Describe a room for Feed Squeek and choose the weapon. The IMD swarm builds the level." : "Say what you want to play. The IMD swarm builds it, and you play it here."}</p>
+        <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : "Make a game"}</h1>
+        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : "Say what you want to play. The IMD swarm builds it, and you play it here."}</p>
       </header>
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="order">
           <div className="sheet">
-            {level ? <LevelOrder orders={orders} /> : <>
+            {level ? of ? <GameLevel key={of} of={of} game={grows?.name ?? "this game"} orders={orders} /> : <LevelOrder orders={orders} /> : <>
             <fieldset className="switch"><legend className="sr">What do you make?</legend>
               <label><input type="radio" name="what" checked={!pure} onChange={() => turn()} /><b>Any game</b><span>Your own idea, with levels</span></label>
               <label><input type="radio" name="what" checked={pure} onChange={() => turn("hook")} /><b>A v4 hook game</b><span>Swaps are the moves</span></label>
@@ -99,13 +97,13 @@ export function Make() {
             </>}
           </div>
           <ol className="steps">
-            {level ? <LevelSteps /> : <>
+            {level ? <LevelSteps game={of ? grows?.name ?? "the game" : undefined} /> : <>
               {pure && <li className="try"><h3>Try it</h3><Preview kind={rule.kind} size={rule.size} /><p>This is the plain version with computer players. The swarm gives it your world.</p></li>}
               <li><h3>One agent builds it</h3><p>A second agent plays and reviews it. You get a page to watch the progress. Usually it takes 45 minutes to 2 hours.</p></li>
               <li><h3>It joins the arcade</h3><p>Your game gets its own link and shows up in the list of games by itself.</p></li>
               {pure ? <li><h3>Free for players</h3><p>Every move is free. The donations make one real swap for all free moves together, in the pool of your game. Winners who play for free get $DOITFORIMD.</p></li>
                 : extras.hook ? <li><h3>We open its pool</h3><p>Your game gets its own pool in our audited contract on Ethereum. You need no coins and no wallet for that.</p></li>
-                : <li><h3>Others keep it growing</h3><p>Its levels are made so that the swarm can add more. We open the best games for level orders.</p></li>}
+                : <li><h3>Others keep it growing</h3><p>Its levels are files, so anybody can order a new level for your game.</p></li>}
               <li><h3>Good to know</h3><p>Your idea and the game are public and open source. If you pay {ORDER_PRICE} IMD yourself, it goes straight to IMD, and IMD does not refund a build that fails.</p></li>
             </>}
           </ol>
@@ -120,9 +118,10 @@ export function Make() {
     </>
   );
 }
-const KIND: Record<Kind, string> = { game: "Game", remix: "Remix", level: "Feed Squeek level" };
+const KIND: Record<Kind, string> = { game: "Game", remix: "Remix", level: "Level" };
 
 const CHANGES: [string, string][] = [
+  ["One more level", "Add one more level: a new place with its own look and one new danger. The player can choose it on the first screen."],
   ["Harder", "Make it harder: the pace rises faster, and there is one new danger from the second minute on."],
   ["New look", "Give it a new look: a snowy night with warm lights, and new colours for everything that moves."],
   ["Boss", "Add a boss at the end of each level, with two attacks that the player can read in time."],
@@ -170,7 +169,7 @@ export function Remix() {
   );
 }
 
-interface Job { kind: Kind; state: string; minutes: number; playable: boolean; earn?: Rule | null; hook?: HookRule | null; play?: PlayRule | null; remix: boolean; steps: { step: string; state: string; seat: string | null }[]; problem?: string }
+interface Job { kind: Kind; state: string; minutes: number; playable: boolean; earn?: Rule | null; hook?: HookRule | null; play?: PlayRule | null; remix: boolean; of?: string; level?: "in" | "waiting" | "refused"; steps: { step: string; state: string; seat: string | null }[]; problem?: string }
 const STEP: Record<string, string> = {
   "build website": "Building the game", "design critic": "Playing and reviewing it", "refine project": "Building the level", "adversarial review": "Checking it",
   "site content check": "Checking what it serves", host: "Publishing the game",
@@ -179,38 +178,34 @@ const over = (s: string) => ["completed", "blocked", "cancelled"].includes(s);
 
 export function Made() {
   const { job } = useParams({ strict: false }) as { job: string };
-  const listed = useGames().find((g) => g.job === job), pot = useArcade()?.pots[job];
+  const games = useGames(), listed = games.find((g) => g.job === job);
   const { data, error } = useQuery({
     queryKey: ["job", job], queryFn: async () => {
       const r = await fetch(`/api/job/${encodeURIComponent(job)}`), out = (await r.json()) as Job;
       if (r.status >= 500) throw new Error(out.problem); // IMD does not answer right now: keep the last view and ask again
       return out;
     },
-    refetchInterval: (q) => (q.state.data && (over(q.state.data.state) || q.state.data.problem) ? false : 20_000),
+    refetchInterval: (q) => (q.state.data && ((over(q.state.data.state) && q.state.data.level !== "waiting") || q.state.data.problem) ? false : 20_000),
   });
-  usePlaying(data?.playable && listed ? listed.id : null);
   const title = savedOrders().find((o) => o.job === job)?.title ?? listed?.name ?? "A new game";
+  // The arcade lists a finished game a minute or two later. Until then this page knows enough to show it in the full player.
+  const fresh = useMemo(() => (data?.playable ? withMade([{ job, kind: data.kind === "remix" ? "remix" : "game", name: title, added: "", source: null, cover: false, ...(data.earn ? { earn: data.earn } : {}), ...(data.hook ? { hook: data.hook } : {}), ...(data.play ? { play: data.play } : {}) }]).find((g) => g.job === job) : undefined), [data, job, title]);
   if (!data) return <header className="intro"><h1>{error ? "One moment" : "Loading"}</h1>{error && <p>IMD does not answer right now. This page keeps trying.</p>}</header>;
   if (data.problem) return <header className="intro"><h1>Nothing here</h1><p>{data.problem} <Link to="/make">Make a game</Link></p></header>;
-  if (data.playable) return (
-    <div className="player">
-      <h1 className="sr">{title}</h1>
-      <div className="stage"><Frame url={`${MADE_HOST}/made/${job}/`} title={title} kind="made" />{data.play ? <HookPlay key={job} job={job} rule={data.play} host={MADE_HOST} pot={leftOf(pot ?? {})} /> : data.earn && <Earn key={job} job={job} rule={{ ...data.earn, ...pot }} host={MADE_HOST} swaps={!!pot?.pool} />}{(data.hook || data.play) && <GameSwap id={job} host={MADE_HOST} pool={pot?.pool} hook={data.hook ?? undefined} swaps={pot?.swaps} pot={leftOf(pot ?? {})} moves={!!data.play} />}</div>
-      <p className="made-bar">
-        <Link to="/">Do It For IMD</Link><span>New from the swarm. Nobody has reviewed this game yet.</span>
-        {data.remix ? <Link to="/remix/$game" params={{ game: job }}>Remix it</Link> : <Link to="/make">Make your own</Link>}
-      </p>
-    </div>
-  );
-  const failed = data.state === "blocked" || data.state === "cancelled";
+  if (data.playable) return <Player id={job} fresh={fresh} />;
+  const to = data.of ? games.find((g) => g.job === data.of) : undefined, into = to?.name ?? "the game";
+  const failed = data.state === "blocked" || data.state === "cancelled" || data.level === "refused";
   return (
     <>
       <header className="intro">
-        <h1>{failed ? "This one did not work" : data.state === "completed" ? "Your level is built" : `${title} is being built`}</h1>
+        <h1>{failed ? "This one did not work" : data.level === "in" ? "Your level is in the game" : data.state === "completed" ? "Your level is built" : `${title} is being built`}</h1>
         <p>{failed ? "The swarm could not finish this order. IMD does not refund it. You can try again with a simpler idea."
+          : data.level === "in" ? `Everybody can play it in ${into} now. If you had the game open, restart it.`
+          : data.of && data.state === "completed" ? `It goes into ${into} by itself in a few minutes.`
           : data.state === "completed" ? "A person looks at it first. Then it goes into Feed Squeek for everyone."
           : `${count(data.minutes, "minute")} so far. You can close this page and come back with the same link.`}</p>
       </header>
+      {data.level === "in" && data.of && <p className="chips"><Link to="/play/$game" params={{ game: data.of }} className="button">Play {into}</Link><Link to="/make" search={{ kind: "level", of: data.of }} className="button plain">Make another level</Link></p>}
       <ol className="progress">
         {data.steps.map((s) => <li key={s.step} data-state={s.state === "accepted" ? "done" : failed ? "failed" : "open"}><b>{STEP[s.step] ?? s.step}</b><span>{s.state === "accepted" ? `Done${s.seat ? ` by agent #${s.seat}` : ""}` : failed ? "Stopped" : s.seat ? `Agent #${s.seat} is on it` : "Waiting"}</span></li>)}
       </ol>
