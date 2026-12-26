@@ -328,7 +328,7 @@ test("the home page has the most played games and the new ones, and every game i
   assert.equal(fresh.length, ROW);
   assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
   assert.equal(all.length, games.length); assert.deepEqual(new Set(all), new Set(games)); // every game once, also the ones in the rows
-  assert.deepEqual(all.slice(0, ROW), fresh); assert.ok(all.slice(-3).every((g) => !g.added));
+  assert.equal(all[0]!.id, FEATURED); assert.deepEqual(all.slice(1, ROW + 1), fresh); assert.ok(all.slice(-2).every((g) => !g.added));
   assert.deepEqual(rowsOf(CATALOG, {}).top, []);
 });
 test("the age of a game, and only games of the arcade have a day", () => {
@@ -337,7 +337,7 @@ test("the age of a game, and only games of the arcade have a day", () => {
   for (const [id, day] of Object.entries(BUILT)) { assert.ok(CATALOG.some((g) => g.id === id), id); assert.match(day, /^202\d-\d\d-\d\d$/); }
 });
 
-import { canEarn, hooked, remixable } from "../shared/catalog.ts";
+import { canEarn, FEATURED, hooked, remixable } from "../shared/catalog.ts";
 import { CODE } from "../shared/code.ts";
 test("a game can be remixed when we have its code on GitHub, and a remix names the original", () => {
   const open = CATALOG.filter(remixable);

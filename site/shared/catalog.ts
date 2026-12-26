@@ -142,6 +142,8 @@ const FIXED: Game[] = [
   ...FOUND.map(([id, page, name, line, controls]) => live(id, name, line, page, controls)),
 ];
 export const CATALOG: Game[] = FIXED.map((g) => ({ ...g, ...(BUILT[g.id] ? { added: BUILT[g.id]! } : {}), ...(CODE[g.id] ? { code: launch(CODE[g.id]!) } : {}) }));
+/** The game in the featured spot: the first one under "All games", with a glow. The owner chooses it. */
+export const FEATURED = "ember-world"; // 2026-12-26
 export const GAME_IDS = CATALOG.map((g) => g.id);
 export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */

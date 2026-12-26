@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
-import { canEarn, hooked, type Game, remixable } from "../shared/catalog.ts";
+import { canEarn, FEATURED, hooked, type Game, remixable } from "../shared/catalog.ts";
 import { BUDGET } from "../shared/earn.ts";
 import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
@@ -19,12 +19,12 @@ function fact(g: Game, state: State | undefined, now: number): string {
 }
 
 /** One game. `say` is why it is in its row. `short` leaves out what you do in the game, so that three rows fit on a screen. */
-function Tile({ game: g, say, playing = 0, short, lazy }: { game: Game; say: string; playing?: number; short?: boolean; lazy?: boolean }) {
+function Tile({ game: g, say, playing = 0, short, lazy, featured }: { game: Game; say: string; playing?: number; short?: boolean; lazy?: boolean; featured?: boolean }) {
   const now = playing > 0 ? `${playing} playing now` : say;
   return (
     <div className="tile-box">
-      <Link to="/play/$game" params={{ game: g.id }} className="tile">
-        <Art game={g} lazy={lazy} />{(g.earn || hooked(g)) && <span className="tags">{hooked(g) && <em className="v4">v4 hook</em>}{g.earn && <em>Play to earn</em>}</span>}
+      <Link to="/play/$game" params={{ game: g.id }} className={featured ? "tile featured" : "tile"}>
+        <Art game={g} lazy={lazy} />{(featured || g.earn || hooked(g)) && <span className="tags">{featured && <em className="star">Featured</em>}{hooked(g) && <em className="v4">v4 hook</em>}{g.earn && <em>Play to earn</em>}</span>}
         <b>{g.name}</b>{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
       </Link>
       {canEarn(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} search={{ earn: true }} className="to-earn" aria-label={`Remix ${g.name} and make it play to earn`}>Remix, make play to earn</Link>}
@@ -53,7 +53,7 @@ export function Games({ state, now }: { state: State | undefined; now: number })
       </section>
       <section aria-labelledby="all">
         <div className="shelf-head"><h2 id="all">All games <small>{(rows?.all ?? games).length}</small></h2></div>
-        <ul className="tiles">{(rows?.all ?? games).map((g) => <li key={g.id}><Tile game={g} lazy playing={live(g)} say={fact(g, state, now)} /></li>)}</ul>
+        <ul className="tiles">{(rows?.all ?? games).map((g) => <li key={g.id}><Tile game={g} lazy playing={live(g)} say={fact(g, state, now)} featured={g.id === FEATURED} /></li>)}</ul>
       </section>
     </>
   );
