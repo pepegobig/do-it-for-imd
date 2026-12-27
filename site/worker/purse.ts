@@ -2,6 +2,7 @@
 // each trade for the donation wallet. It holds small amounts, and other contracts may take only what grant() allows them.
 import { encodeFunctionData, isAddress, keccak256, parseAbi } from "viem/utils";
 import { privateKeyToAccount } from "viem/accounts";
+import type { Side } from "../shared/hookplay.ts";
 import { gamePool, HOOK, IMDUSD, LAUNCH, LAUNCH_FACTORY, POOL_ID, POOL_MANAGER, poolOf, QUOTER, ROUTER, TOKEN } from "../shared/token.ts";
 import { IMD, PERMIT2 } from "../shared/x402.ts";
 import { abi as erc20, arrived, balanceCall, gameSwapIn, type Hex, openCall, openedCall, quoteAnswer, quoteCall, type Receipt, routerCall, swappedIn } from "../shared/uniswap.ts";
@@ -102,12 +103,14 @@ async function settled(hash: Hex, meter?: Meter) {
 export const ORDERS_LOW = 5n * ONE;
 export const grantOrders = (key: string) => grant(key, IMD, PERMIT2, ORDERS_LOW, 30n * ONE);
 
-/** A swap in our pool that went through, or null for any other transaction: its time, and the game's pool when it was made in a game. */
-export async function swapOf(hash: string): Promise<{ at: number; who: string; game: ReturnType<typeof gameSwapIn> } | null> {
+/** A swap in our pool that went through, or null for any other transaction: its time, the coin that it sold (left is imdUSD), and the game's pool when it
+ *  was made in a game. */
+export async function swapOf(hash: string): Promise<{ at: number; who: string; from: Side | null; game: ReturnType<typeof gameSwapIn> } | null> {
   const receipt = await receiptOf(hash as Hex, 9);
   if (!receipt || !swappedIn(receipt, POOL_ID, POOL_MANAGER)) return null;
   const { timestamp } = await ask<{ timestamp: Hex }>("eth_getBlockByNumber", [receipt.blockNumber, false]);
-  return { at: Number(timestamp) * 1000, who: receipt.from ?? "", game: gameSwapIn(receipt, HOOK) };
+  const who = receipt.from ?? "0x0", from = arrived(receipt, TOKEN, who) > 0n ? "left" : arrived(receipt, IMDUSD, who) > 0n ? "right" : null;
+  return { at: Number(timestamp) * 1000, who, from, game: gameSwapIn(receipt, HOOK) };
 }
 
 /** Opens the pool of a visitor's game in the arcade's hook (../../hook), unless it is open. */

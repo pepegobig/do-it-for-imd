@@ -605,3 +605,22 @@ test("a visitor's game with level files offers a new level, like Feed Squeek", (
   for (const none of [null, undefined]) assert.equal(addTo(made(none), null, 0), undefined);
   assert.equal(addTo(inCatalog("feed-squeek")!, null, 0)?.to, "levels"); assert.equal(addTo(inCatalog("wheel-run")!, null, 0), undefined);
 });
+
+// ── ping-pong on the pink sign ──
+import { back as throwBack, clock as rallyClock, DROP_MS, flown, FRESH as NO_RALLY, fuller, hit as hitBall, isHeavy, land, LOST_MS, wakeAt } from "../shared/rally.ts";
+test("ping-pong: every hit goes to the other side, only a confirmed swap counts, and pepe drops a ball that nobody hits back", () => {
+  let r = rallyClock(NO_RALLY, "left", 0); assert.equal(r.side, "left"); assert.equal(wakeAt(r), null); // the serve is on the fuller side, and it has time
+  r = hitBall(r, { from: "left", at: 1000, who: "a" }); assert.equal(r.n, 0); assert.equal(rallyClock(r, "right", 9e9), r); assert.equal(wakeAt(r), 1000 + LOST_MS); // a flying ball has no time limit
+  r = land(r, 13_000); assert.deepEqual([r.n, r.best, r.side, r.ball, r.last?.who], [1, 1, "right", null, "a"]); assert.equal(land(r, 14_000), r); assert.equal(rallyClock(r, "left", 14_000), r); // the side stays while the rally runs
+  const flying = hitBall(r, { from: "right", at: 20_000, who: "b", real: true }), failed = throwBack(flying, 30_000); assert.deepEqual([failed.n, failed.side, failed.since, failed.ball], [1, "right", 30_000, null]); assert.equal(throwBack(failed, 1), failed);
+  r = land(flying, 32_000); assert.deepEqual([r.n, r.best, r.side, r.last?.real], [2, 2, "left", true]); assert.equal(rallyClock(r, "right", 32_000 + DROP_MS - 1), r);
+  r = rallyClock(r, "right", 32_000 + DROP_MS + 5); assert.deepEqual([r.n, r.best, r.side, r.since, r.last, r.dropped], [0, 2, "right", null, null, { n: 2, at: 32_000 + DROP_MS }]);
+  const served = throwBack(hitBall(r, { from: "right", at: 1, who: "c" }), 2); assert.equal(served.since, null); // a serve that failed starts no rally
+});
+test("ping-pong makes both sides of the pot even: the fuller side serves, and swaps two while it has a quarter more", () => {
+  const one = 10n ** 18n, per = "46000";
+  assert.equal(fuller(11n * one, 2_240_000n * one, per), "right"); assert.equal(fuller(60n * one, 2_240_000n * one, per), "left"); assert.equal(fuller(0n, 0n, null), "right");
+  assert.ok(isHeavy("right", 11n * one, 2_240_000n * one, per)); assert.ok(!isHeavy("left", 11n * one, 2_240_000n * one, per)); assert.ok(!isHeavy("right", 10n * one, 500_000n * one, per)); assert.ok(isHeavy("left", 13n * one, 460_000n * one, per)); assert.ok(!isHeavy("right", 0n, one, null));
+  let usd = 11, token = 48; for (let i = 0; i < 200; i++) { const right = i % 2 === 0, [a, b] = right ? [token, usd] : [usd, token], size = a > b * 1.25 ? 2 : 1; if (right) { token -= size; usd += size; } else { usd -= size; token += size; } } assert.ok(Math.abs(usd - token) < 9, `${usd} ${token}`);
+  assert.equal(flown(0), 0); assert.ok(flown(12) > 0.5 && flown(12) < 0.7); assert.ok(flown(600) <= 0.9 && flown(30) > flown(20));
+});

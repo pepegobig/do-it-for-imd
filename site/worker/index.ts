@@ -13,6 +13,7 @@ import { readBooked, readToken, type TokenNumbers } from "./token.ts";
 import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { type Live, type PlayRule, type Round, type Side, until } from "../shared/hookplay.ts";
+import { back, type Ball, clock as rallyClock, FRESH, fuller, hit, isHeavy, land, LOST_MS, type Rally, type RallyView, wakeAt } from "../shared/rally.ts";
 import { gamePool } from "../shared/token.ts";
 import { idOf } from "../shared/uniswap.ts";
 import { PRICE } from "../shared/x402.ts";
@@ -31,6 +32,7 @@ const REFRESH_MS = 90_000;
 const COUNT_MS = 10 * 60_000; // how often new Swarm Derby turns are counted
 const PLAY_AGAIN_MS = 30 * 60_000; // one player counts as one play of a game in this time
 const COUNTS_AFTER_MS = 40_000; // a play counts for the leaderboard after this time
+const RALLY = "rally"; // the name of the ping-pong game for its sockets
 const LINE = 8; // free swaps and wishes that may wait for each other. Ethereum takes them one by one, about 15 seconds each
 const TABS_PER_VISITOR = 16; // people behind one address count as one visitor, so leave room for a household
 const MAX_VISITORS = 20_000;
@@ -74,7 +76,7 @@ export class Arcade extends DurableObject<Env> {
       "swappers (hash TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL, buy INTEGER NOT NULL, at INTEGER NOT NULL)", // swaps in those pools that were made on this site. who: a short address
       "rounds (id TEXT PRIMARY KEY, job TEXT NOT NULL, visitor TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, coin INTEGER NOT NULL, task INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, payout TEXT)",
       "given (job TEXT PRIMARY KEY, tokens INTEGER NOT NULL)", // what each play to earn game gave away, in whole DOITFORIMD
-      "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps with the two buttons of the pink sign that went through
+      "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps on the pink sign that went through
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_of ON rounds (job, at)");
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_due ON rounds (payout, address)");
@@ -324,16 +326,20 @@ export class Arcade extends DurableObject<Env> {
     if (changed) { this.award(job, rule, winners); this.tell(job, live); }
     return live;
   }
-  private tell(job: string, live: Live) {
+  private tell(job: string, live: Live | RallyView) {
     const text = JSON.stringify(live);
     for (const socket of this.ctx.getWebSockets(job)) try { socket.send(text); } catch { /* it has just closed */ }
   }
   /** Wakes this object when a round ends by itself. */
   private async plan(rule: PlayRule, round: Round) {
-    const end = until(rule, round), set = await this.ctx.storage.getAlarm();
-    if (end !== null && (set === null || set > end || set < Date.now())) await this.ctx.storage.setAlarm(end);
+    await this.wake(until(rule, round));
+  }
+  private async wake(at: number | null) {
+    const set = await this.ctx.storage.getAlarm();
+    if (at !== null && (set === null || set > at || set < Date.now())) await this.ctx.storage.setAlarm(at);
   }
   async alarm() {
+    await this.settle().catch((e) => log("rally_failed", { error: String(e).slice(0, 300) }));
     for (const { job, rule } of this.plays()) await this.plan(rule, this.clock(job, rule, Date.now()).round);
   }
   /** Notes the prizes of a round. They wait like the tokens of a play to earn game, and payLate() sends them. */
@@ -381,13 +387,13 @@ export class Arcade extends DurableObject<Env> {
       log("moves_swapped", { job, moves, hash: done.hash, sure: done.sure });
     } catch (e) { log("moves_failed", { job, error: String(e instanceof OrderError ? e.detail ?? e.problem : e).slice(0, 400) }); }
   }
-  /** A page that watches a hook game. It only listens: moves come through the API. */
+  /** A page that watches a hook game or the rally on the home page. It only listens: moves come through the API. */
   override fetch(request: Request): Response {
-    const job = new URL(request.url).pathname.split("/")[3] ?? "", rule = this.playOf(job);
-    if (!rule || request.headers.get("upgrade") !== "websocket" || this.ctx.getWebSockets().length >= MAX_VISITORS) return new Response("Not found", { status: 404 });
+    const job = new URL(request.url).pathname.split("/")[3] ?? "", rule = job === RALLY ? null : this.playOf(job);
+    if ((!rule && job !== RALLY) || request.headers.get("upgrade") !== "websocket" || this.ctx.getWebSockets().length >= MAX_VISITORS) return new Response("Not found", { status: 404 });
     const { 0: page, 1: here } = new WebSocketPair();
     this.ctx.acceptWebSocket(here, [job]);
-    here.send(JSON.stringify(this.clock(job, rule, Date.now())));
+    here.send(JSON.stringify(rule ? this.clock(job, rule, Date.now()) : this.rally()));
     return new Response(null, { status: 101, webSocket: page });
   }
   override webSocketMessage() { /* a page has nothing to say */ }
@@ -475,12 +481,73 @@ export class Arcade extends DurableObject<Env> {
   }
   /** Swaps once for a visitor without a wallet. What it brings stays in the pot. When the pot is out of one coin, it swaps the other way,
    *  so the coins go round and the button works until both are used up. */
-  async swapForFree(visitor: string, id: string, back: boolean, game: string | null) {
-    const pool = game ? this.numberOf(game) : null; // in the game's own pool, so 0.75% of it goes to the players of that game
-    if (game && !pool?.open) return { problem: "The pool of this game opens in a few minutes. Please try again then.", status: 409 };
-    const done = await this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter, pool?.n));
-    if (pool && "back" in done && done.sure) this.noteGame(done.hash, pool.n, nameOf(visitor), !done.back, Date.now());
+  async swapForFree(visitor: string, id: string, back: boolean, game: string) {
+    const pool = this.numberOf(game); // the game's own pool, so 0.75% of it goes to the players of that game
+    if (!pool?.open) return { problem: "The pool of this game opens in a few minutes. Please try again then.", status: 409 };
+    const done = await this.pay(visitor, id, back ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter, pool.n));
+    if ("back" in done && done.sure) this.noteGame(done.hash, pool.n, nameOf(visitor), !done.back, Date.now());
     return done;
+  }
+
+  // ── ping-pong on the pink sign (../shared/rally.ts) ──
+  /** What the pot has of the two coins, together with the donations that still wait. */
+  private sides(): [usd: bigint, token: bigint, per: string | null] {
+    const { pool, token } = this.snapshot() ?? {};
+    return [BigInt(pool?.imdusd ?? 0) + BigInt(pool?.pot?.imdusd ?? 0), BigInt(token?.held ?? 0) + BigInt(pool?.pot?.token ?? 0), token?.per ?? null];
+  }
+  private rally(): RallyView {
+    const now = Date.now(), was = this.ctx.storage.kv.get<Rally>(RALLY) ?? FRESH, r = rallyClock(was, fuller(...this.sides()), now);
+    return r === was ? { ...r, now } : this.serve(r);
+  }
+  /** Keeps the rally, tells every page that watches, and plans when to look again. */
+  private serve(r: Rally): RallyView {
+    const view = { ...r, now: Date.now() };
+    this.ctx.storage.kv.put(RALLY, r); this.tell(RALLY, view);
+    this.ctx.waitUntil(this.wake(wakeAt(r)));
+    return view;
+  }
+  /** One free hit. The donations swap the coin on the ball's side, and what comes back stays in the pot. The ball lands when Ethereum confirms it. */
+  async hitForFree(visitor: string, id: string) {
+    const sql = this.ctx.storage.sql, kv = this.ctx.storage.kv, r = this.rally();
+    // A browser that lost our answer sends the same press again. It gets the first answer, and it is no second hit.
+    const again = sql.exec("SELECT 1 FROM asked WHERE id = ?", id).toArray().length > 0;
+    if (r.ball && !again) return { problem: `${r.ball.who} was faster. wait until the ball lands.`, status: 409 };
+    if (!again) { kv.put("hit", id); this.serve(hit(r, { from: r.side, at: Date.now(), who: nameOf(visitor) })); }
+    const mine = () => kv.get<string>("hit") === id;
+    const done = await this.pay(visitor, id, r.side === "left" ? ["buy", "sell"] : ["sell", "buy"], (key, what, sent, meter) => {
+      const from = what === "buy" ? "left" : "right", now = kv.get<Rally>(RALLY), [usd, token, per] = this.sides(), pot = this.snapshot()?.pool?.pot;
+      if (mine() && now?.ball && now.ball.from !== from) this.serve(hit(now, { ...now.ball, from })); // the pot is out of the ball's coin, so pepe takes it to the other side
+      const twice = isHeavy(from, usd, token, per) && BigInt((from === "left" ? pot?.imdusd : pot?.token) ?? 0) * 10n > 21n * 10n ** 18n * (from === "left" ? 1n : BigInt(per ?? 0));
+      return freeSwap(key, what === "sell", sent, meter, null, (twice ? 2n : 1n) * 10n ** 18n);
+    });
+    // While a transaction may still go through, its note is open, and settle() finds its end.
+    const open = sql.exec("SELECT 1 FROM asked WHERE id = ? AND answer IS NULL AND hash IS NOT NULL", id).toArray().length > 0;
+    if (mine() && !open && !(again && "problem" in done)) this.finish("problem" in done ? "back" : "land");
+    return done;
+  }
+  private finish(how: "land" | "back") {
+    const kv = this.ctx.storage.kv, r = kv.get<Rally>(RALLY) ?? FRESH;
+    kv.delete("hit");
+    const { n, side } = this.serve((how === "land" ? land : back)(r, Date.now()));
+    log("rally", { how, n, side, seconds: r.ball ? Math.round((Date.now() - r.ball.at) / 1000) : null });
+  }
+  /** Finds the end of a hit that nobody waits for, for example after a deploy, and lets pepe drop a ball that nobody hit back. */
+  private async settle() {
+    const kv = this.ctx.storage.kv, r = this.rally(), id = kv.get<string>("hit"), key = this.env.FREE_KEY;
+    if (!r.ball || Date.now() - r.ball.at < LOST_MS - 1000) return this.wake(wakeAt(r));
+    if (id && key && !this.running.has(id)) {
+      const was = this.ctx.storage.sql.exec<{ id: string; hash: string | null; nonce: number; raw: string | null; answer: string | null }>("SELECT id, hash, nonce, raw, answer FROM asked WHERE id = ?", id).toArray()[0];
+      const end = !was ? "failed" : was.answer ? "done" : await this.ended(key, was);
+      if (kv.get<string>("hit") === id && end !== "open") return void this.finish(end === "failed" ? "back" : "land");
+    } else if (!id || !key) return void this.finish("back");
+    await this.wake(Date.now() + 30_000);
+  }
+  /** A swap with own coins hits the ball too, when it comes from the ball's side. It is a golden ball, and it lands at once, because Ethereum has confirmed it. */
+  private smash({ at, who, from }: { at: number; who: string; from: Side | null }) {
+    const r = this.rally(), now = Date.now();
+    if (!from || r.ball || r.side !== from || now - at > 10 * 60_000 || who.toLowerCase() === this.env.FREE_WALLET.toLowerCase()) return;
+    const ball: Ball = { from, at: now, who: shortAddress(who), real: true };
+    this.serve(land(hit(r, ball), now));
   }
   /** Hangs one wish for a visitor without a wallet. */
   addForFree(visitor: string, id: string, kind: "wish" | "change", text: string) { return this.pay(visitor, id, [kind], (key, _, sent, meter) => freeAdd(key, kind, text, sent, meter)); }
@@ -524,14 +591,15 @@ export class Arcade extends DurableObject<Env> {
 
   private total: number | null = null; // counted once while this object is awake, because every ping asks for it
   private clicks(): State["clicks"] { return { total: (this.total ??= this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) n FROM swaps").one().n) }; }
-  private noteSwap(hash: string, day: number) {
+  private noteSwap(hash: string, day: number): boolean {
     const added = this.ctx.storage.sql.exec("INSERT INTO swaps VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING hash", hash.toLowerCase(), day).toArray().length;
     if (this.total !== null) this.total += added;
+    return added > 0;
   }
   /** Counts a transaction once, and only when Ethereum says that it is a swap in our pool that went through. */
   async countSwap(hash: string, visitor = ""): Promise<State["clicks"]> {
     const swap = await swapOf(hash).catch((e) => { log("count_failed", { hash, error: String(e).slice(0, 300) }); return null; });
-    if (swap) this.noteSwap(hash, dayOf(swap.at));
+    if (swap && this.noteSwap(hash, dayOf(swap.at)) && !swap.game) this.smash(swap);
     const n = swap?.game && this.numbers().find((x) => idOf(gamePool(x)!).toLowerCase() === swap.game!.pool);
     if (n && !this.ctx.storage.sql.exec("SELECT 1 FROM swappers WHERE hash = ?", hash.toLowerCase()).toArray().length) {
       const free = swap!.who.toLowerCase() === this.env.FREE_WALLET.toLowerCase(), who = free ? FREE_PLAYERS : shortAddress(swap!.who), { buy } = swap!.game!;
@@ -640,7 +708,7 @@ export class Arcade extends DurableObject<Env> {
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
     return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
       tokensPerImdusd: snap?.token?.per ?? null, pots: this.pots(made),
-      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
+      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, rally: this.rally(), clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
 
   /** Counted at each refresh and not at each ping, because it reads whole tables. */
@@ -738,14 +806,13 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
   if (path === "/api/swap/free" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "free swaps work only on this site." }, 403);
     const body = await read(request, 200), visitor = await visitorOf(request);
-    if (typeof body?.back !== "boolean") return answer({ problem: "choose what to swap first." }, 400);
-    if (!isId(body.id)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
-    const game = body.game ?? null;
-    if (game !== null && !(typeof game === "string" && /^[a-z0-9-]{1,40}$/.test(game))) return answer({ problem: "This game has no pool." }, 400);
-    const done = await arcade.swapForFree(visitor, body.id, body.back, game);
+    if (!isId(body?.id)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
+    const { id, game, back } = body as { id: string; game?: unknown; back?: unknown };
+    if (game && !(typeof game === "string" && /^[a-z0-9-]{1,40}$/.test(game))) return answer({ problem: "This game has no pool." }, 400);
+    const done = game ? await arcade.swapForFree(visitor, id, back === true, game as string) : await arcade.hitForFree(visitor, id); // without a game, it is a hit on the pink sign
     return "problem" in done ? answer({ problem: done.problem, coin: done.coin }, done.status) : answer(done);
   }
-  const watch = /^\/api\/live\/([0-9a-f-]{36})$/.exec(path);
+  const watch = /^\/api\/live\/([0-9a-f-]{36}|rally)$/.exec(path);
   if (watch && request.headers.get("upgrade") === "websocket") {
     if (request.headers.get("origin") !== new URL(request.url).origin) return answer({ error: "same_origin_only" }, 403);
     return (await arcade.may("watch", await visitorOf(request))) ? arcade.fetch(request) : answer({ error: "slow_down" }, 429);

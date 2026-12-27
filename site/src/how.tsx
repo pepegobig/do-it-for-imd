@@ -13,8 +13,8 @@ import { Address } from "./more.tsx";
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const ASKED: [string, ReactNode][] = [
   ["Do I need a wallet?", "Not to play. A few games sell something extra, such as a live swing in Swarm Derby, and only those ask for one."],
-  ["Who pays when I press the FREE button?", "The pot. It swaps 1 imdUSD for $DOITFORIMD, or back, and keeps what it gets. Your own coins are never touched."],
-  ["Does my free press help others play?", "Not with money. Each press costs the pot a small network fee. The button is there so that you can try a real swap without a wallet. Donations and swaps with your own coins are what fill the pot."],
+  ["Who pays when I press the FREE button?", "The pot. Each hit swaps 1 or 2 imdUSD, or as many $DOITFORIMD, and the pot keeps what it gets. Your own coins are never touched."],
+  ["Does my free press help others play?", "Not with money. Each press costs the pot a small network fee. The ping-pong is there so that you can make real swaps without a wallet, and it keeps both coins of the pot even. Donations and swaps with your own coins are what fill the pot."],
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the FREE button going. Another 0.25% goes to the IMD network."],
   ["What is play to earn?", `Some games pay $DOITFORIMD for the coins you collect or the tasks you finish. You type in your Ethereum address, and the pot sends the tokens when your round ends. A round pays up to ${ROUND_MOST.toLocaleString("en-US")}, and a day in one game up to ${DAY_MOST.toLocaleString("en-US")}.`],
   ["Can my own game pay players?", `Yes. Tick "Make your game PLAY TO EARN" when you make or remix a game. The pot gives it up to ${BUDGET.toLocaleString("en-US")} $DOITFORIMD, as long as the pot lasts. It is a thank-you for playing, not an income: today even all of it is worth only a few dollars.`],

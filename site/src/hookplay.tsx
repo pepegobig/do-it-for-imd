@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { shortAddress as short } from "../shared/earn.ts";
 import { COOLDOWN_MS, type Live, type PlayRule, PLAYS, playState, type Side, type You } from "../shared/hookplay.ts";
-import { player, roundOver } from "./arcade.tsx";
+import { listen as hearGame, player, roundOver } from "./arcade.tsx";
 import { AddressAsk, gameFrame, post } from "./earn.tsx";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -47,14 +47,8 @@ export function HookPlay({ job, rule, host, pot }: { job: string; rule: PlayRule
   const now = useRef({ tell, move });
   now.current = { tell, move };
   useEffect(() => {
-    let socket: WebSocket | null = null, timer: ReturnType<typeof setTimeout>, tries = 0, gone = false;
-    const open = () => {
-      socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/live/${job}`);
-      socket.onmessage = (e) => { if (e.data === "pong") return; tries = 0; hear(JSON.parse(e.data as string) as Live); now.current.tell(); };
-      socket.onclose = () => { if (!gone) timer = setTimeout(open, Math.min(15_000, 1000 * 2 ** tries++)); };
-    };
-    open();
-    const beat = setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send("ping"); }, 30_000), clock = setInterval(() => now.current.tell(), 250);
+    const stop = hearGame(job, (text) => { hear(JSON.parse(text) as Live); now.current.tell(); });
+    const clock = setInterval(() => now.current.tell(), 250);
     const listen = (e: MessageEvent) => {
       if (e.origin !== origin || e.source !== gameFrame()) return;
       const d = e.data as { arcade?: string; side?: string } | null;
@@ -62,7 +56,7 @@ export function HookPlay({ job, rule, host, pot }: { job: string; rule: PlayRule
       if (d?.arcade === "move" && (d.side === "left" || d.side === "right")) void now.current.move(d.side);
     };
     window.addEventListener("message", listen);
-    return () => { gone = true; clearTimeout(timer); clearInterval(beat); clearInterval(clock); window.removeEventListener("message", listen); socket?.close(); };
+    return () => { stop(); clearInterval(clock); window.removeEventListener("message", listen); };
   }, [job, origin]);
 
   return (

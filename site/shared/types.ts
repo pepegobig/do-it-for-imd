@@ -2,6 +2,7 @@
 import type { Rule } from "./earn.ts";
 import type { HookRule, Swaps } from "./hook.ts";
 import type { PlayRule } from "./hookplay.ts";
+import type { RallyView } from "./rally.ts";
 /** Whole DOITFORIMD that a play to earn game gave to players, and that it may give in its life. pool: its number in the hook, when that pool is open. */
 export interface Pot { given: number; budget: number; pool?: number; swaps?: Swaps }
 
@@ -71,6 +72,7 @@ export interface State {
   tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
   pots: Record<string, Pot>; // each play to earn game, by id
-  clicks: { total: number }; // all swaps with the two buttons of the pink sign that ever went through
+  rally: RallyView; // ping-pong on the pink sign
+  clicks: { total: number }; // all swaps on the pink sign that ever went through
   asOf: number; // unix ms of the last successful refresh
 }

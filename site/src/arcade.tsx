@@ -93,6 +93,19 @@ export function ArcadeProvider({ children }: { children: ReactNode }) {
   return <Playing value={setGame}>{children}</Playing>;
 }
 
+/** Hears what the Worker says about one game at once, over a socket that opens again by itself. Returns how to stop. */
+export function listen(game: string, hear: (text: string) => void): () => void {
+  let socket: WebSocket | null = null, timer: ReturnType<typeof setTimeout>, tries = 0, gone = false;
+  const open = () => {
+    socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/live/${game}`);
+    socket.onmessage = (e) => { if (e.data === "pong") return; tries = 0; hear(e.data as string); };
+    socket.onclose = () => { if (!gone) timer = setTimeout(open, Math.min(15_000, 1000 * 2 ** tries++)); };
+  };
+  open();
+  const beat = setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send("ping"); }, 30_000);
+  return () => { gone = true; clearTimeout(timer); clearInterval(beat); socket?.close(); };
+}
+
 export const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 export const count = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 export function timeLeft(ms: number) {
