@@ -21,7 +21,7 @@ export function HookSign() {
   const [back, setBack] = useState(false), [amount, setAmount] = useState("1"), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [done, setDone] = useState(0);
   const [link, setLink] = useState(""), [own, setOwn] = useState(false); // own: the row for a swap with the visitor's coins is open
   const [real, setReal] = useState<bigint | null>(null); // the pool's own answer for this amount, after a first press
-  const [from, to] = back ? ["$DOITFORIMD", "imdUSD"] : ["imdUSD", "$DOITFORIMD"], per = state?.tokensPerImdusd ?? null, value = units(amount);
+  const [from, to] = back ? ["$DOITFORIMD", "$imdUSD"] : ["$imdUSD", "$DOITFORIMD"], per = state?.tokensPerImdusd ?? null, value = units(amount);
   const about = real ?? (per && value ? (back ? value / BigInt(per) : value * BigInt(per)) : null);
 
   useEffect(() => { if (busy || !note) return; const t = setTimeout(() => { setNote(""); setLink(""); }, 20_000); return () => clearTimeout(t); }, [busy, note]); // then the links come back
@@ -35,7 +35,7 @@ export function HookSign() {
     try {
       const { swap, lastSwap, PriceMoved } = await import("./swap.ts");
       const last = await lastSwap();
-      if (last) return setNote(`your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "$DOITFORIMD" : "imdUSD"}. press again for another one.`);
+      if (last) return setNote(`your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "$DOITFORIMD" : "$imdUSD"}. press again for another one.`);
       const got = await swap(TOKEN, back, value, about, setNote).catch((e: unknown) => {
         if (!(e instanceof PriceMoved)) throw e;
         setReal(e.now); setNote(`for this amount you get about ${nice(e.now)} ${to}. press again to swap.`);
@@ -53,9 +53,9 @@ export function HookSign() {
       const id = pressId("hit");
       const r = await fetch("/api/swap/free", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
       const out = (await r.json()) as { problem?: string; coin?: string; hash?: string; sure?: boolean; paid?: string; got?: string | null; back?: boolean };
-      const [gave, took] = out.back ? ["$DOITFORIMD", "imdUSD"] : ["imdUSD", "$DOITFORIMD"]; // the pot swaps the way that it can pay for
+      const [gave, took] = out.back ? ["$DOITFORIMD", "$imdUSD"] : ["$imdUSD", "$DOITFORIMD"]; // the pot swaps the way that it can pay for
       pressEnded(id, r.status, out.sure);
-      if (r.status === 402) needMore(out.coin ?? "imdUSD");
+      if (r.status === 402) needMore(out.coin ?? "$imdUSD");
       if (!r.ok || !out.hash) return setNote(`${(out.problem ?? "that did not work. please try again.").replace(/^\w/, (c) => c.toLowerCase())}`);
       setLink(`https://etherscan.io/tx/${out.hash}`);
       setNote(out.got ? `swapped ${nice(BigInt(out.paid!))} ${gave} for ${nice(BigInt(out.got))} ${took}.` : out.sure ? "your last hit went through. hit it again." : "your hit is on its way. ethereum is slow right now."); setDone(done + 1);
@@ -70,7 +70,7 @@ export function HookSign() {
       <div className="poster">
         <svg className="outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M.6 2.5 Q50 .2 99.3 2 L99.8 97 Q50 99.6 .2 98 Z" /></svg>
         <p className="line"><b id="hook">v4hooks for IMD traction</b><span className="score"><span>rally <strong>{r?.n ?? 0}</strong></span> <span>record <strong>{r?.best ?? 0}</strong></span> <span>total clicks <strong>{(state?.clicks?.total ?? 0).toLocaleString("en-US")}</strong></span></span></p>
-        <Court rally={rally}><button type="button" className="gratis" onClick={() => void hitFree()} disabled={busy || !r || !!r.ball} title={`No wallet needed. The donations swap ${side === "left" ? "imdUSD for $DOITFORIMD" : "$DOITFORIMD for imdUSD"}.`}>click this button, its FREE!</button></Court>
+        <Court rally={rally}><button type="button" className="gratis" onClick={() => void hitFree()} disabled={busy || !r || !!r.ball} title={`No wallet needed. The donations swap ${side === "left" ? "$imdUSD for $DOITFORIMD" : "$DOITFORIMD for $imdUSD"}.`}>click this button, its FREE!</button></Court>
         {own && (
           <p className="line do">
             <input value={amount} onChange={(e) => { setAmount(e.target.value); setNote(""); setReal(null); }} inputMode="decimal" maxLength={16} disabled={busy} aria-label={`How much ${from}`} style={{ width: `${Math.max(2, amount.length) + 2.4}ch` }} />
@@ -88,7 +88,7 @@ export function HookSign() {
       <div id="why" className="more" popover="auto" role="dialog" aria-labelledby="why-title">
         <div>
           <h2 id="why-title">Ping-pong with real swaps</h2>
-          <p><b>Each hit is one swap.</b> imdUSD is on the left and $DOITFORIMD is on the right. The ball flies until Ethereum confirms the swap, and then it is the other side's turn.</p>
+          <p><b>Each hit is one swap.</b> $imdUSD is on the left and $DOITFORIMD is on the right. The ball flies until Ethereum confirms the swap, and then it is the other side's turn.</p>
           <p><b>The yellow button is free.</b> It swaps coins from the donation pot, not yours. What comes back stays in the pot, and you need no wallet. It earns nothing. Because the ball goes back and forth, both sides of the pot stay even.</p>
           <p><b>Everybody plays the same rally.</b> When nobody hits the ball back within five minutes, pepe drops it and a new rally starts.</p>
           <p><b>A golden smash is a swap with your own coins.</b> You keep what you get, and 1% goes into the pot, which lets people play for free. When you buy $DOITFORIMD, that 1% buys IMD for new games.</p>

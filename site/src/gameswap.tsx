@@ -25,7 +25,7 @@ export function GameSwap({ id, host, pool, hook, swaps = NONE, pot, moves = fals
   const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, origin = new URL(host).origin, key = gamePool(pool);
   const [open, setOpen] = useState(false), [sell, setSell] = useState(false), [amount, setAmount] = useState("1"), [busy, setBusy] = useState(false);
   const [note, setNote] = useState(""), [real, setReal] = useState<bigint | null>(null);
-  const [from, to] = sell ? ["$DOITFORIMD", "imdUSD"] : ["imdUSD", "$DOITFORIMD"], value = units(amount);
+  const [from, to] = sell ? ["$DOITFORIMD", "$imdUSD"] : ["$imdUSD", "$DOITFORIMD"], value = units(amount);
   const about = real ?? (per && value ? (sell ? value / BigInt(per) : value * BigInt(per)) : null);
   function turn(back: boolean, much?: number) { setSell(back); setNote(""); setReal(null); setAmount(back ? per ?? "50000" : String(much ?? 1)); }
 
@@ -64,7 +64,7 @@ export function GameSwap({ id, host, pool, hook, swaps = NONE, pot, moves = fals
     setBusy(true);
     try {
       const { swap, lastSwap, PriceMoved } = await import("./swap.ts"), last = await lastSwap();
-      if (last) return setNote(`Your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "$DOITFORIMD" : "imdUSD"}. Press again for another one.`);
+      if (last) return setNote(`Your last swap went through: you got ${nice(last.got)} ${last.token === TOKEN ? "$DOITFORIMD" : "$imdUSD"}. Press again for another one.`);
       const got = await swap(TOKEN, sell, value, about, (step) => setNote(`${step[0]!.toUpperCase()}${step.slice(1)}.`), key).catch((x: unknown) => {
         if (!(x instanceof PriceMoved)) throw x;
         setReal(x.now); setNote(`You get about ${nice(x.now)} ${to} for this. Press again to swap.`);

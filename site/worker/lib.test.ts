@@ -167,7 +167,7 @@ test("free wishes fit their contracts and stay friendly", () => {
   assert.equal(addText("wish", "I wish for snow in Bangkok \u2764\ufe0f"), "I wish for snow in Bangkok \u2764\ufe0f");
   for (const w of ["see https://evil.example", "\u202egnp.exe wish", "!!!", "\u{1F384}".repeat(80)]) assert.equal(addText("wish", w), null, w);
 });
-import { firstPaid, type Free, heldOf, missing, type Spend, tooFast, topUps } from "./pool.ts";
+import { firstPaid, type Free, heldOf, missing, shown, type Spend, tooFast, topUps } from "./pool.ts";
 test("free things go on until the donations are used up, and the refill fills only a small wallet", () => {
   const E = 10n ** 18n, w = (n: number) => String(BigInt(Math.round(n * 1e6)) * 10n ** 12n), per = "50000";
   const pool = (o: Partial<Record<"ready" | "donated" | "imdusd" | "eth" | "potUsd" | "potToken" | "potEth", number>> = {}) => heldOf({ ready: w(o.ready ?? 0), allowed: "0", donated: w(o.donated ?? 0), imdusd: w(o.imdusd ?? 0), eth: w(o.eth ?? 0), pot: { imdusd: w(o.potUsd ?? 0), token: w(o.potToken ?? 0), eth: w(o.potEth ?? 0) } }, null);
@@ -623,4 +623,12 @@ test("ping-pong makes both sides of the pot even: the fuller side serves, and sw
   assert.ok(isHeavy("right", 11n * one, 2_240_000n * one, per)); assert.ok(!isHeavy("left", 11n * one, 2_240_000n * one, per)); assert.ok(!isHeavy("right", 10n * one, 500_000n * one, per)); assert.ok(isHeavy("left", 13n * one, 460_000n * one, per)); assert.ok(!isHeavy("right", 0n, one, null));
   let usd = 11, token = 48; for (let i = 0; i < 200; i++) { const right = i % 2 === 0, [a, b] = right ? [token, usd] : [usd, token], size = a > b * 1.25 ? 2 : 1; if (right) { token -= size; usd += size; } else { usd -= size; token += size; } } assert.ok(Math.abs(usd - token) < 9, `${usd} ${token}`);
   assert.equal(flown(0), 0); assert.ok(flown(12) > 0.5 && flown(12) < 0.7); assert.ok(flown(600) <= 0.9 && flown(30) > flown(20));
+});
+
+import { readdirSync, readFileSync } from "node:fs";
+test("the page writes both coins with a $ (the owner, 2026-12-25 and 2026-12-27)", () => {
+  assert.deepEqual((["IMD", "ETH", "imdUSD", "DOITFORIMD"] as const).map(shown), ["IMD", "ETH", "$imdUSD", "$DOITFORIMD"]);
+  const src = new URL("../src/", import.meta.url), bare = /(?<![\w$])(imdUSD|DOITFORIMD)(?!\w)/, note = /^\s*(\/\/|\*|\/\*)/;
+  const seen = readdirSync(src).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => readFileSync(new URL(f, src), "utf8").split("\n").filter((l) => !note.test(l) && bare.test(l.split(" // ")[0]!)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
+  assert.deepEqual(seen, []);
 });

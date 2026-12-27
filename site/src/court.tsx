@@ -72,7 +72,7 @@ export function Court({ rally, children }: { rally: Rally | null; children: Reac
   return (
     <div className="court" ref={box} data-side={r?.side ?? "right"} data-air={r?.ball ? true : undefined} data-gold={(!r?.ball && r?.last?.real) || undefined} data-smash={(!r?.ball && r?.last?.real && clock - r.last.landed < 1200) || undefined}>
       <Pepe side="left" swing={hitBy("left")} sad={sad} /><Pepe side="right" swing={hitBy("right")} sad={sad} />
-      <span className="coin left">imdUSD</span><span className="coin right">$DOITFORIMD</span>
+      <span className="coin left">$imdUSD</span><span className="coin right">$DOITFORIMD</span>
       <i className="table" /><i className="net" />
       {Array.from({ length: TRAIL }, (_, i) => <i key={i} className="trail" style={{ opacity: 0.42 - i * 0.075, "--size": `${15 - i * 2.2}px` } as CSSProperties} />).reverse()}
       <i className="ball" />
