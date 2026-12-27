@@ -322,14 +322,14 @@ import { age, ROW, rowsOf } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
 test("the home page has the most played games and the new ones, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
-  const games = withMade([{ ...made, job: jobs[0]!, name: "Newest", added: "2027-01-05" }, { ...made, job: jobs[1]!, name: "Payday", added: "2027-01-04", earn: { coin: 10, task: 0 } }]);
+  const games = withMade([{ ...made, job: jobs[0]!, name: "Newest", added: "2027-01-05" }, { ...made, job: jobs[1]!, name: "Payday", added: "2027-01-04", earn: { coin: 10, task: 0 } }, { ...made, job: FEATURED, name: "Ghost Ships", added: "2026-12-25" }]);
   const { fresh, top, all } = rowsOf(games, { "feed-squeek": 28, "wheel-run": 7, "pepes-armed": 15, "tiny-trap": 99 });
-  assert.deepEqual(fresh.slice(0, 3).map((g) => g.name), ["Newest", "Payday", "Tiny Tow Truck"]);
+  assert.deepEqual(fresh.slice(0, 4).map((g) => g.name), ["Newest", "Payday", "Ghost Ships", "Tiny Tow Truck"]);
   assert.equal(fresh.length, ROW);
   assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
   assert.equal(all.length, games.length); assert.deepEqual(new Set(all), new Set(games)); // every game once, also the ones in the rows
-  assert.equal(all[0]!.id, FEATURED); assert.deepEqual(all.slice(1, ROW + 1), fresh); assert.ok(all.slice(-2).every((g) => !g.added));
-  assert.deepEqual(rowsOf(CATALOG, {}).top, []);
+  assert.equal(all[0]!.id, FEATURED); assert.deepEqual(all.slice(1, ROW + 1), fresh.includes(all[0]!) ? [...fresh.filter((g) => g !== all[0]), all[ROW]] : fresh); assert.ok(all.slice(-2).every((g) => !g.added));
+  assert.deepEqual(rowsOf(CATALOG, {}).top, []); assert.equal(rowsOf(CATALOG, {}).all.length, CATALOG.length); // the featured game may be missing, for example when it is hidden
 });
 test("the age of a game, and only games of the arcade have a day", () => {
   const now = Date.UTC(2026, 11, 25, 3);
