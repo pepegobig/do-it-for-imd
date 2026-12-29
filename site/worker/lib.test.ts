@@ -656,3 +656,30 @@ test("the bar over a game says how far the crown is", () => {
   assert.equal(race(undefined, me, 0, false), "The crown is free. Take it!"); assert.equal(race(undefined, me, 50, true), "Finish the round and the crown is yours"); assert.equal(race(undefined, null, null, false), "The crown is free");
   assert.deepEqual([0, 59, 12 * 60, 3 * 3600, 50 * 3600].map((s) => ago(0, s * 1000)), ["just now", "just now", "12 min ago", "3 h ago", "2 days ago"]);
 });
+
+// ── the usernames of wallets ──
+import { privateKeyToAccount as walletOf } from "viem/accounts";
+import { allNames, nameOfWallet, nameWallet, setUpNames, signedBy, walletName } from "./names.ts";
+import { nameText, SIGN_MS } from "../shared/names.ts";
+test("the first browser of a new wallet names it, everybody else must sign, and no two names look the same", () => {
+  const db = new DatabaseSync(":memory:"), sql = { exec: (query: string, ...values: SQLInputValue[]) => { const rows = db.prepare(query).all(...values); return Object.assign(rows[Symbol.iterator](), { toArray: () => rows, one: () => rows[0]! }); } } as unknown as SqlStorage;
+  setUpNames(sql); const now = 1e12, [a, b, c] = ["0xAa", "0xbb", "0xcc"];
+  assert.deepEqual(nameOfWallet(sql, a, "p1", false), { name: null, mine: true, fresh: true }); assert.deepEqual(nameWallet(sql, a, "", "p1", false, false, now), { name: null, mine: true }); // it played without a name
+  assert.deepEqual(nameOfWallet(sql, a, "p1", true), { name: null, mine: true }); assert.equal(nameWallet(sql, a, "Troll", "p2", true, false, now), "sign"); // another browser typed the same address
+  assert.deepEqual(nameWallet(sql, a, "Carrot Fren", "p1", true, false, now), { name: "Carrot Fren", mine: true }); assert.deepEqual(nameOfWallet(sql, a.toLowerCase(), "p2", true), { name: "Carrot Fren", mine: false });
+  assert.deepEqual(nameWallet(sql, a, "Carrot Fren", "p2", true, false, now), { name: "Carrot Fren", mine: false }); // nothing changes, so nobody signs
+  assert.equal(nameWallet(sql, b, "carrot.FREN", "p3", false, false, now), "taken"); assert.equal(nameWallet(sql, c, "King Me", "p3", true, false, now), "sign"); // it earned before, so its browser is not known
+  assert.deepEqual(nameWallet(sql, c, "King Me", "p3", true, true, now), { name: "King Me", mine: true }); assert.deepEqual(nameWallet(sql, a, "Mine Again", "p2", true, true, now), { name: "Mine Again", mine: true }); assert.equal(nameWallet(sql, a, "x1", "p1", true, false, now), "sign"); // the owner signed on another device
+  assert.deepEqual([...allNames(sql)].sort(), [["0xaa", "Mine Again"], ["0xcc", "King Me"]]); nameWallet(sql, a, "", "p2", true, false, now); assert.equal(allNames(sql).has("0xaa"), false); assert.deepEqual(nameWallet(sql, b, "Carrot Fren", "p3", false, false, now), { name: "Carrot Fren", mine: true }); // a free name again
+  for (const bad of ["0xb156 6e02", "0Xking", "a", "x".repeat(21), "--", "Admin", "<b>", 5]) assert.equal(walletName(bad), null, String(bad)); assert.equal(walletName("  rck  mtl "), "rck mtl");
+});
+test("a signature counts only for this wallet, this name and a few minutes", async () => {
+  const me = walletOf(`0x${"11".repeat(32)}`), other = walletOf(`0x${"22".repeat(32)}`), now = Date.UTC(2026, 11, 29), good = await me.signMessage({ message: nameText(me.address, "rckmtl", now) });
+  assert.equal(await signedBy(me.address.toLowerCase(), "rckmtl", now, good, now + 60_000), true);
+  for (const [address, name, at, signature, later] of [[other.address, "rckmtl", now, good, 0], [me.address, "other", now, good, 0], [me.address, "rckmtl", now + 1, good, 0], [me.address, "rckmtl", now, good, SIGN_MS + 1], [me.address, "rckmtl", now, "0x12", 0], [me.address, "rckmtl", "now", good, 0], [me.address, "rckmtl", now, `0x${"00".repeat(65)}`, 0]] as const) assert.equal(await signedBy(address, name, at, signature, now + later), false);
+});
+test("a king with a username shows it, and the race still knows the wallet", () => {
+  const a = `0xaaaa${"0".repeat(32)}aaaa`, k = kingsOf([{ job: "g", address: a, amount: 100, at: 10 }], 20, new Map([[a, "Carrot Fren"]]));
+  assert.deepEqual(k.games.g, { who: "0xaaaa…aaaa", name: "Carrot Fren", tokens: 100 }); assert.deepEqual(k.top, [k.games.g]); assert.equal(k.news?.name, "Carrot Fren");
+  assert.equal(race(k.games.g, null, null, false), "King: Carrot Fren with 100"); assert.equal(race(k.games.g, "0xaaaa…aaaa", 100, false), "You are the king with 100. Defend it!");
+});

@@ -5,7 +5,7 @@ import { BUY_IMDUSD } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
 import { HookSign } from "./hooksign.tsx";
 import { Crown } from "./icons.tsx";
-import { ago } from "../shared/kings.ts";
+import { ago, called } from "../shared/kings.ts";
 import { Address } from "./more.tsx";
 import { Games } from "./screen.tsx";
 
@@ -40,9 +40,9 @@ function Kings({ state, now }: { state: State | undefined; now: number }) {
   return (
     <section className="kings" aria-labelledby="kings">
       <h2 id="kings"><Crown />Kings this week</h2>
-      {top.length > 0 ? <ol>{top.map((k, i) => <li key={k.who}><b>{i + 1}</b> {k.who} <strong>{k.tokens.toLocaleString("en-US")}</strong></li>)}</ol>
+      {top.length > 0 ? <ol>{top.map((k, i) => <li key={k.who} title={k.who}><b>{i + 1}</b> {called(k)} <strong>{k.tokens.toLocaleString("en-US")}</strong></li>)}</ol>
         : <p>{state ? "All crowns are free. Earn $DOITFORIMD in a game and take one." : ""}</p>}
-      {news && game && <p className="news"><b>{news.who}</b> took <Link to="/play/$game" params={{ game: game.id }}>{game.name.split(":")[0]}</Link> {ago(news.at, now)}</p>}
+      {news && game && <p className="news"><b title={news.who}>{called(news)}</b> took <Link to="/play/$game" params={{ game: game.id }}>{game.name.split(":")[0]}</Link> {ago(news.at, now)}</p>}
     </section>
   );
 }

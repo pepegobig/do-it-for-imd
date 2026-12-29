@@ -5,6 +5,8 @@ import type { Board, BoardRow } from "../shared/types.ts";
 import { shortAddress } from "../shared/earn.ts";
 import { count, player, useGames } from "./arcade.tsx";
 import { known } from "./earn.tsx";
+import { NAME_MOST } from "../shared/names.ts";
+import { chooseName, nameNow } from "./names.ts";
 
 async function ask(name?: string): Promise<Board> {
   const r = await fetch("/api/board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ player, name }) });
@@ -15,6 +17,27 @@ async function ask(name?: string): Promise<Board> {
 const Row = ({ r }: { r: BoardRow }) => (
   <tr aria-current={r.me ? "true" : undefined}><td>{r.rank}</td><th scope="row">{r.name}{r.me && <small> you</small>}</th><td>{r.plays}</td><td>{r.games}</td><td>{r.minutes} min</td></tr>
 );
+
+/** The username of the wallet that this browser plays with. */
+function WalletName({ address }: { address: string }) {
+  const client = useQueryClient(), [typed, setTyped] = useState<string | null>(null), [busy, setBusy] = useState(""), [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
+  const { data } = useQuery({ queryKey: ["wallet name", address], queryFn: () => nameNow(address) }), name = typed ?? data?.name ?? "";
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (busy || typed === null) return;
+    setBusy("One moment"); setSaid(null);
+    const wrong = await chooseName(address, name.trim(), () => setBusy("Sign in your wallet")).catch(() => "The site did not answer. Please try again.");
+    setBusy(""); setSaid(wrong ? { text: wrong, bad: true } : { text: name.trim() ? "Saved. Everybody sees it now." : "Your address is shown again.", bad: false });
+    if (!wrong) { setTyped(null); for (const queryKey of [["wallet name", address], ["board"], ["state"]]) void client.invalidateQueries({ queryKey }); }
+  }
+  return (
+    <form onSubmit={(e) => void save(e)}>
+      <label>Username of {shortAddress(address)}<input value={name} onChange={(e) => { setTyped(e.target.value); setSaid(null); }} maxLength={NAME_MOST} placeholder="Choose one" autoComplete="off" spellCheck={false} /></label>
+      <button className="button dark" type="submit" disabled={typed === null || !!busy}>{busy || "Save"}</button>
+      {said && <p className={said.bad ? "error" : "soft"} role={said.bad ? "alert" : "status"}>{said.text}</p>}
+    </form>
+  );
+}
 
 export function Leaderboard() {
   const client = useQueryClient(), games = useGames(), [name, setName] = useState<string | null>(null);
@@ -49,10 +72,11 @@ export function Leaderboard() {
         </section>
         <section aria-labelledby="earners">
           <h2 id="earners">Earners <small>all time</small></h2>
+          {known() ? <WalletName address={known()} /> : <p className="soft">Play a game with the label "Play to earn", and you can choose a username there.</p>}
           {data && data.earners.length === 0 ? <p className="empty">Nobody has earned $DOITFORIMD yet.</p> : (
             <table>
-              <thead><tr><th scope="col">Place</th><th scope="col">Wallet</th><th scope="col">Rounds</th><th scope="col">$DOITFORIMD</th></tr></thead>
-              <tbody>{data?.earners.map((r, i) => <tr key={i} aria-current={r.wallet === mine ? "true" : undefined}><td>{i + 1}</td><th scope="row">{r.wallet}{r.wallet === mine && <small> you</small>}</th><td>{r.rounds}</td><td><b>{r.tokens.toLocaleString("en-US")}</b></td></tr>)}</tbody>
+              <thead><tr><th scope="col">Place</th><th scope="col">Earner</th><th scope="col">Rounds</th><th scope="col">$DOITFORIMD</th></tr></thead>
+              <tbody>{data?.earners.map((r, i) => <tr key={i} aria-current={r.wallet === mine ? "true" : undefined}><td>{i + 1}</td><th scope="row">{r.name ?? r.wallet}{r.name && <small> {r.wallet}</small>}{r.wallet === mine && <small> you</small>}</th><td>{r.rounds}</td><td><b>{r.tokens.toLocaleString("en-US")}</b></td></tr>)}</tbody>
             </table>
           )}
           <p className="soft">Earn some yourself: play a game with the label "Play to earn", or <Link to="/make" search={{ earn: true }}>make one</Link>.</p>

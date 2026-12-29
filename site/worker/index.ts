@@ -6,6 +6,7 @@ import { addTime, goodName, isPlayer, playTime, readBoard, recount, setName, set
 import { type JobFacts, jobFacts, ordersRunning, readBallparks, readLevels } from "./built.ts";
 import { addTurns, COUNTED, readDerby, type Totals } from "./chain.ts";
 import { A_DAY, firstPaid, type Free, heldOf, missing, MOST_GWEI, type Pool, readPool, readRobinhoodGifts, shown, type Spend, spendOf, tooFast } from "./pool.ts";
+import { allNames, nameOfWallet, nameWallet, setUpNames, signedBy, walletName } from "./names.ts";
 import { look, type Mover, owed, play, pulled, setUpPlay, type Winner } from "./play.ts";
 import { readSeason } from "./season.ts";
 import { addText, claimFees, freeAdd, freeSwap, grantOrders, type Meter, ORDERS_LOW, openPool, outcome, type Pending, playerAddress, sendPrize, type Sent, swapOf } from "./purse.ts";
@@ -40,7 +41,7 @@ const MAX_VISITORS = 20_000;
 const HOUR = 3_600_000;
 /** What one visitor may do, and in what time. IMD takes 30 quotes a minute from the whole site, so nobody may use them all. Each reported
  *  swap is read from Ethereum. The other two keep the leaderboard clean. What the donations pay for has its own protection: A_DAY and tooFast in pool.ts. */
-const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], watch: [40, 60_000], round: [40, 60_000], name: [10, HOUR], player: [12, HOUR] } as const;
+const LIMITS = { quote: [10, 60_000], swap: [20, 60_000], watch: [40, 60_000], round: [40, 60_000], name: [10, HOUR], look: [60, 60_000], player: [12, HOUR] } as const;
 const ROUND_LASTS = 6 * HOUR; // a round that nobody ends is forgotten after this time
 const AT_ONCE = 6; // orders that one refresh asks IMD about
 const DELIVERY_MS = 6 * HOUR; // a finished level whose repository is not there after this time has none
@@ -58,7 +59,7 @@ export class Arcade extends DurableObject<Env> {
   // Who is here is stored too: Cloudflare drops this object's memory after some seconds without a request.
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    setUp(ctx.storage.sql); setUpPlay(ctx.storage.sql);
+    setUp(ctx.storage.sql); setUpPlay(ctx.storage.sql); setUpNames(ctx.storage.sql);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     for (const table of [
       "plays (game TEXT PRIMARY KEY, n INTEGER NOT NULL)",
@@ -178,7 +179,20 @@ export class Arcade extends DurableObject<Env> {
 
   board(player: string | null): Board {
     const earners = this.ctx.storage.sql.exec<{ address: string; tokens: number; rounds: number }>("SELECT address, SUM(amount) tokens, COUNT(*) rounds FROM rounds WHERE amount > 0 GROUP BY address ORDER BY tokens DESC, rounds LIMIT 50").toArray();
-    return { ...readBoard(this.ctx.storage.sql, Date.now(), player), earners: earners.map(({ address, tokens, rounds }) => ({ wallet: shortAddress(address), tokens, rounds })) };
+    const names = allNames(this.ctx.storage.sql);
+    return { ...readBoard(this.ctx.storage.sql, Date.now(), player), earners: earners.map(({ address, tokens, rounds }) => ({ wallet: shortAddress(address), ...(names.has(address) ? { name: names.get(address)! } : {}), tokens, rounds })) };
+  }
+  // ── the usernames of wallets (names.ts) ──
+  private earnedBefore = (address: string) => this.ctx.storage.sql.exec("SELECT 1 FROM rounds WHERE address = ? AND amount > 0 LIMIT 1", address).toArray().length > 0;
+  walletNamed(address: string, player: string | null) { return nameOfWallet(this.ctx.storage.sql, address, player, this.earnedBefore(address)); }
+  nameWallet(address: string, name: string, player: string, signed: boolean) {
+    const sql = this.ctx.storage.sql, done = nameWallet(sql, address, name, player, this.earnedBefore(address), signed, Date.now());
+    if (typeof done !== "string") {
+      this.paid = null; // the kings show it at once
+      if (name && !sql.exec("SELECT 1 FROM players WHERE id = ?", player).toArray().length) setName(sql, player, name); // the same name on this week's board, unless the player has another one there
+      log("wallet_named", { signed, name: !!name });
+    }
+    return done;
   }
   rename(player: string, name: string): Board {
     setName(this.ctx.storage.sql, player, name);
@@ -407,7 +421,7 @@ export class Arcade extends DurableObject<Env> {
     const now = Date.now();
     if (this.paid && now - this.paid.at < 30_000) return this.paid;
     const rounds = this.ctx.storage.sql.exec<{ job: string; address: string; amount: number; at: number }>("SELECT job, address, amount, COALESCE(over, at) at FROM rounds WHERE amount > 0 AND at > ? ORDER BY at DESC LIMIT 20000", now - REIGN_MS - ROUND_LASTS).toArray();
-    this.paid = { rounds, kings: kingsOf(rounds, now), at: now };
+    this.paid = { rounds, kings: kingsOf(rounds, now, allNames(this.ctx.storage.sql)), at: now };
     return this.paid;
   }
   private week = (job: string, address: string) => earnedIn(this.reign().rounds, job, address, Date.now());
@@ -812,6 +826,21 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     const name = goodName(body.name);
     if (!name) return answer({ problem: "Use 2 to 20 letters, numbers or spaces, and keep it friendly." }, 422);
     return (await arcade.may("name", await visitorOf(request))) ? answer(await arcade.rename(player, name)) : answer({ problem: "That is a lot of new names. Please try again later." }, 429);
+  }
+  if (path === "/api/name" && request.method === "POST") {
+    if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "Usernames work only on this site." }, 403);
+    const body = await read(request, 1000), address = playerAddress(body?.address), player = await playerOf(body?.player), visitor = await visitorOf(request);
+    if (!body || !address || !player) return answer({ problem: "This is not an Ethereum address that can receive tokens. Copy it from your wallet again." }, 422);
+    if (!(await arcade.may(body.name === undefined ? "look" : "name", visitor))) return answer({ problem: "That is a lot of names. Please try again later." }, 429);
+    if (body.name === undefined) return answer(await arcade.walletNamed(address, player));
+    const name = body.name === "" ? "" : walletName(body.name);
+    if (name === null) return answer({ problem: "A username has 2 to 20 letters, numbers or spaces, and it is friendly." }, 422);
+    const signed = body.signature !== undefined;
+    if (signed && !(await signedBy(address, name, body.at, body.signature, Date.now()))) return answer({ problem: "This signature is not from that wallet, or it is too old. Please try again." }, 422);
+    const done = await arcade.nameWallet(address, name, player, signed);
+    if (done === "taken") return answer({ problem: "Somebody has this username already. Choose another one." }, 409);
+    if (done === "sign") return answer({ problem: "This wallet has played here before, so its owner must sign for the username.", sign: true }, 401);
+    return answer(done);
   }
   if (path === "/api/click" && request.method === "POST") {
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ error: "same_origin_only" }, 403);

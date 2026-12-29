@@ -69,7 +69,7 @@ export function HookPlay({ job, rule, host, pot, king }: { job: string; rule: Pl
         {!asking && <button type="button" onClick={() => setAsking(true)}>{address ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
       {asking && <AddressAsk title={game.name} yes="Play and earn" text={<>{game.what} Everybody here plays the same round, and every move is free. A win pays {n(rule.win)} $DOITFORIMD to your Ethereum address.</>}
-        small={<>Only your public address, so you sign nothing and pay nothing. The donations make the real swaps for all free moves. A swap with your own coins is one move too, but it never earns. This game has {n(pot)} left to give.</>}
+        small={<>Only your public address, so you pay nothing, and you sign nothing to earn. The donations make the real swaps for all free moves. A swap with your own coins is one move too, but it never earns. This game has {n(pot)} left to give.</>}
         go={(to) => { setAddress(to); setNote(""); setAsking(false); return Promise.resolve(null); }} skip={() => { setAddress(""); setAsking(false); }} />}
     </>
   );

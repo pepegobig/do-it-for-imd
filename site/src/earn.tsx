@@ -7,6 +7,8 @@ import { type King, race } from "../shared/kings.ts";
 import type { Earned } from "../shared/types.ts";
 import { count, roundOver, useArcade } from "./arcade.tsx";
 import { Crown } from "./icons.tsx";
+import { NAME_MOST, type Named } from "../shared/names.ts";
+import { chooseName, nameNow } from "./names.ts";
 import { ask } from "./wallet.ts";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -28,14 +30,26 @@ export const gameFrame = () => document.querySelector<HTMLIFrameElement>(".stage
 
 /** The question for an address, over a game. `go` starts with it, and gives back what is wrong, if anything. */
 export function AddressAsk({ title, text, small, yes, go, skip }: { title: string; text: ReactNode; small: ReactNode; yes: string; go: (address: string) => Promise<string | null>; skip: () => void }) {
-  const [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [address, setAddress] = useState(known), [error, setError] = useState(""), [busy, setBusy] = useState("");
+  const [typed, setTyped] = useState<string | null>(null), [has, setHas] = useState<{ of: string; is: Named } | null>(null), to = address.trim(), valid = /^0x[0-9a-fA-F]{40}$/.test(to), now = has?.of === to ? has.is : null;
+  const name = typed ?? now?.name ?? "";
+  useEffect(() => { // the username that this wallet has now
+    if (!valid) return;
+    let here = true;
+    void nameNow(to).then((is) => { if (here && is) setHas({ of: to, is }); });
+    return () => { here = false; };
+  }, [to, valid]);
   async function join(e: FormEvent) {
     e.preventDefault();
-    const to = address.trim();
-    if (!/^0x[0-9a-fA-F]{40}$/.test(to)) return setError("An Ethereum address starts with 0x and has 40 more characters.");
-    setBusy(true); setError("");
+    if (!valid) return setError("An Ethereum address starts with 0x and has 40 more characters.");
+    setBusy("One moment"); setError("");
+    // Also without a name, so that a new wallet belongs to this browser from now on.
+    if (name.trim() !== (now?.name ?? "") || now?.fresh) {
+      const wrong = await chooseName(to, name.trim(), () => setBusy("Sign in your wallet")).catch(() => "The site did not answer. Please try again.");
+      if (wrong && name.trim()) { setBusy(""); return setError(`${wrong} You can also play without a username.`); }
+    }
     const problem = await go(to).catch(() => "The site did not answer. Please try again.");
-    if (problem) { setBusy(false); return setError(problem); }
+    if (problem) { setBusy(""); return setError(problem); }
     try { localStorage.setItem(KEY, to); } catch { /* private window */ }
     gameFrame()?.focus();
   }
@@ -48,9 +62,10 @@ export function AddressAsk({ title, text, small, yes, go, skip }: { title: strin
         <h2 id="earn-title">{title}</h2>
         <p>{text}</p>
         <label>Your Ethereum address<input value={address} onChange={(e) => { setAddress(e.target.value); setError(""); }} placeholder="0x…" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={60} autoFocus /></label>
+        <label><span>Username <small>(optional, everybody sees it)</small></span><input className="name" value={name} onChange={(e) => { setTyped(e.target.value); setError(""); }} placeholder="Shown in place of your address" autoComplete="off" spellCheck={false} maxLength={NAME_MOST} /></label>
         {"ethereum" in window && <button type="button" className="linkish" onClick={() => void fromWallet()}>Load my wallet address</button>}
         {error && <p className="error" role="alert">{error}</p>}
-        <div><button type="submit" className="button" disabled={busy}>{busy ? "One moment" : yes}</button><button type="button" className="button plain" onClick={() => { skip(); gameFrame()?.focus(); }}>Just play</button></div>
+        <div><button type="submit" className="button" disabled={!!busy}>{busy || yes}</button><button type="button" className="button plain" onClick={() => { skip(); gameFrame()?.focus(); }}>Just play</button></div>
         <p className="soft">{small}</p>
       </form>
     </div>
@@ -151,7 +166,7 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
         {mode === "on" && playing ? <button type="button" onClick={() => { void finish(); back(); }}>Send them now</button> : mode !== "ask" && <button type="button" onClick={() => setMode("ask")}>{mode === "on" ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
       {mode === "ask" && <AddressAsk title="Play to earn" yes="Play and earn" text={<>You get {ruleText(rule)}. When your round ends, they go to your Ethereum address.</>}
-        small={<>Only your public address, so you sign nothing and pay nothing. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(pot)} left to give.</>}
+        small={<>Only your public address, so you pay nothing, and you sign nothing to earn. One round pays up to {n(ROUND_MOST)}, one day up to {n(DAY_MOST)}. This game has {n(pot)} left to give.</>}
         go={join} skip={() => { setMode("off"); round.current = null; }} />}
     </>
   );

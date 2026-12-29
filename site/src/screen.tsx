@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 import { canEarn, FEATURED, hooked, type Game, remixable } from "../shared/catalog.ts";
 import { BUDGET } from "../shared/earn.ts";
+import { called } from "../shared/kings.ts";
 import { age, type Rows, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
 import { count, timeLeft, useGames } from "./arcade.tsx";
@@ -26,7 +27,7 @@ function Tile({ game: g, say, playing = 0, short, lazy, featured }: { game: Game
     <div className="tile-box">
       <Link to="/play/$game" params={{ game: g.id }} className={featured ? "tile featured" : "tile"}>
         <Art game={g} lazy={lazy} />{(featured || g.earn || hooked(g)) && <span className="tags">{featured && <em className="star">Featured</em>}{hooked(g) && <em className="v4">v4 hook</em>}{g.earn && <em>Play to earn</em>}</span>}
-        <b>{g.name}</b>{g.earn?.given !== undefined && <i className="crown" data-free={!g.earn.king || undefined} title={g.earn.king ? "The king: the most $DOITFORIMD in this game in the last seven days" : "Nobody earned here in the last seven days"}><Crown />{g.earn.king ? <><i>{g.earn.king.who}</i><i>{g.earn.king.tokens.toLocaleString("en-US")}</i></> : "crown is free"}</i>}{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
+        <b>{g.name}</b>{g.earn?.given !== undefined && <i className="crown" data-free={!g.earn.king || undefined} title={g.earn.king ? `${g.earn.king.who} earned the most $DOITFORIMD in this game in the last seven days` : "Nobody earned here in the last seven days"}><Crown />{g.earn.king ? <><i>{called(g.earn.king)}</i><i>{g.earn.king.tokens.toLocaleString("en-US")}</i></> : "crown is free"}</i>}{!short && <span>{g.line}</span>}{now && <small>{now}</small>}
       </Link>
       {canEarn(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} search={{ earn: true }} className="to-earn" aria-label={`Remix ${g.name} and make it play to earn`}>Remix, make play to earn</Link>}
       {g.earn && remixable(g) && <Link to="/remix/$game" params={{ game: g.job ?? g.id }} className="to-earn" aria-label={`Remix ${g.name}`}>Remix</Link>}
