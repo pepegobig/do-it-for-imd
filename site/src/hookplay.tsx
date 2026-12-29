@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { shortAddress as short } from "../shared/earn.ts";
 import { COOLDOWN_MS, type Live, type PlayRule, PLAYS, playState, type Side, type You } from "../shared/hookplay.ts";
 import { listen as hearGame, player, roundOver } from "./arcade.tsx";
+import { type King, race } from "../shared/kings.ts";
 import { AddressAsk, gameFrame, post } from "./earn.tsx";
+import { Crown } from "./icons.tsx";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
-export function HookPlay({ job, rule, host, pot }: { job: string; rule: PlayRule; host: string; pot: number }) {
+export function HookPlay({ job, rule, host, pot, king }: { job: string; rule: PlayRule; host: string; pot: number; king?: King }) {
   const client = useQueryClient(), origin = new URL(host).origin, game = PLAYS[rule.kind];
   const [asking, setAsking] = useState(true), [address, setAddress] = useState(""), [note, setNote] = useState("");
   const live = useRef<{ live: Live; ahead: number } | null>(null); // ahead: how far the Worker's clock is before this one
@@ -63,6 +65,7 @@ export function HookPlay({ job, rule, host, pot }: { job: string; rule: PlayRule
     <>
       <div className="earn-bar">
         <p role="status">{note || `${game.name}: ${game.what} A win pays ${n(rule.win)} $DOITFORIMD.`}</p>
+        <p className="race"><Crown />{race(king, address ? short(address) : null, null, false)}</p>
         {!asking && <button type="button" onClick={() => setAsking(true)}>{address ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
       {asking && <AddressAsk title={game.name} yes="Play and earn" text={<>{game.what} Everybody here plays the same round, and every move is free. A win pays {n(rule.win)} $DOITFORIMD to your Ethereum address.</>}

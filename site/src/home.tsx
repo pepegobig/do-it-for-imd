@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useArcade } from "./arcade.tsx";
+import { useArcade, useGames } from "./arcade.tsx";
 import { BUY_IMDUSD } from "../shared/token.ts";
 import type { State } from "../shared/types.ts";
 import { HookSign } from "./hooksign.tsx";
+import { Crown } from "./icons.tsx";
+import { ago } from "../shared/kings.ts";
 import { Address } from "./more.tsx";
 import { Games } from "./screen.tsx";
 
@@ -32,6 +34,19 @@ function Donate({ state }: { state: State | undefined }) {
   );
 }
 
+/** Who earned the most in all games together in the last seven days, and the last crown that somebody took. */
+function Kings({ state, now }: { state: State | undefined; now: number }) {
+  const games = useGames(), { top = [], news = null } = state?.kings ?? {}, game = news && games.find((g) => g.id === news.game);
+  return (
+    <section className="kings" aria-labelledby="kings">
+      <h2 id="kings"><Crown />Kings this week</h2>
+      {top.length > 0 ? <ol>{top.map((k, i) => <li key={k.who}><b>{i + 1}</b> {k.who} <strong>{k.tokens.toLocaleString("en-US")}</strong></li>)}</ol>
+        : <p>{state ? "All crowns are free. Earn $DOITFORIMD in a game and take one." : ""}</p>}
+      {news && game && <p className="news"><b>{news.who}</b> took <Link to="/play/$game" params={{ game: game.id }}>{game.name.split(":")[0]}</Link> {ago(news.at, now)}</p>}
+    </section>
+  );
+}
+
 export function Home() {
   const state = useArcade(), now = useNow();
   return (
@@ -41,6 +56,7 @@ export function Home() {
         <HookSign />
         <Donate state={state} />
       </div>
+      <Kings state={state} now={now} />
       <Games state={state} now={now} />
     </>
   );

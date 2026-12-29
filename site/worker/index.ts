@@ -14,6 +14,7 @@ import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from 
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { type Live, type PlayRule, type Round, type Side, until } from "../shared/hookplay.ts";
 import { back, type Ball, clock as rallyClock, FRESH, fuller, hit, isHeavy, land, LOST_MS, type Rally, type RallyView, wakeAt } from "../shared/rally.ts";
+import { earnedIn, type Kings, kingsOf, type PaidRound, REIGN_MS } from "../shared/kings.ts";
 import { gamePool } from "../shared/token.ts";
 import { idOf } from "../shared/uniswap.ts";
 import { PRICE } from "../shared/x402.ts";
@@ -74,13 +75,13 @@ export class Arcade extends DurableObject<Env> {
       // The pools of visitors' games in the arcade's hook (../../hook). n: the game's number there. The owner's games have theirs in the catalog.
       "pools (job TEXT PRIMARY KEY, n INTEGER NOT NULL UNIQUE, open INTEGER NOT NULL DEFAULT 0)",
       "swappers (hash TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL, buy INTEGER NOT NULL, at INTEGER NOT NULL)", // swaps in those pools that were made on this site. who: a short address
-      "rounds (id TEXT PRIMARY KEY, job TEXT NOT NULL, visitor TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, coin INTEGER NOT NULL, task INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, payout TEXT)",
+      "rounds (id TEXT PRIMARY KEY, job TEXT NOT NULL, visitor TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, coin INTEGER NOT NULL, task INTEGER NOT NULL, amount INTEGER NOT NULL DEFAULT 0, payout TEXT, over INTEGER)", // at: its start. over: its end
       "given (job TEXT PRIMARY KEY, tokens INTEGER NOT NULL)", // what each play to earn game gave away, in whole DOITFORIMD
       "swaps (hash TEXT PRIMARY KEY, day INTEGER NOT NULL)", // swaps on the pink sign that went through
     ]) ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_of ON rounds (job, at)");
     ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS rounds_due ON rounds (payout, address)");
-    for (const [table, column, type] of [["asked", "raw", "TEXT"], ["tabs", "rounds", "INTEGER NOT NULL DEFAULT 0"], ["tabs", "credit", "INTEGER NOT NULL DEFAULT 0"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"]]) // tables from before 2026-12-25
+    for (const [table, column, type] of [["asked", "raw", "TEXT"], ["tabs", "rounds", "INTEGER NOT NULL DEFAULT 0"], ["tabs", "credit", "INTEGER NOT NULL DEFAULT 0"], ["spent", "gwei", "REAL NOT NULL DEFAULT 0"], ["rounds", "over", "INTEGER"]]) // tables from before 2026-12-29
       if (!ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info(?) WHERE name = ?", table, column).toArray().length) ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     if (!ctx.storage.kv.get("recounted")) { recount(ctx.storage.sql, Date.now()); ctx.storage.sql.exec("DROP TABLE IF EXISTS played"); ctx.storage.kv.put("recounted", Date.now()); }
   }
@@ -349,7 +350,8 @@ export class Arcade extends DurableObject<Env> {
       const visitor = seat.split("-")[0]!;
       const amount = Math.min(rule.win, this.budget(job) - this.given(job), DAY_MOST - this.today(job, visitor, address));
       if (amount <= 0) continue;
-      sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task, amount, payout) VALUES (?, ?, ?, ?, ?, 0, ?, ?, '')", crypto.randomUUID().replaceAll("-", ""), job, visitor, address, Date.now(), rule.win, amount);
+      sql.exec("INSERT INTO rounds (id, job, visitor, address, at, over, coin, task, amount, payout) VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0, ?6, ?7, '')", crypto.randomUUID().replaceAll("-", ""), job, visitor, address, Date.now(), rule.win, amount);
+      this.paid = null;
       sql.exec("INSERT INTO given VALUES (?, ?) ON CONFLICT(job) DO UPDATE SET tokens = tokens + excluded.tokens", job, amount);
     }
     if (winners.length) log("won", { job, winners: winners.length });
@@ -399,11 +401,22 @@ export class Arcade extends DurableObject<Env> {
   override webSocketMessage() { /* a page has nothing to say */ }
   override webSocketClose(socket: WebSocket) { try { socket.close(); } catch { /* closed already */ } }
 
-  /** What each play to earn game gave, what it may give, and its swaps. */
+  // ── the kings of the games (../shared/kings.ts) ──
+  private paid: { rounds: PaidRound[]; kings: Kings; at: number } | null = null; // read again after each round, or after half a minute
+  private reign(): { rounds: PaidRound[]; kings: Kings } {
+    const now = Date.now();
+    if (this.paid && now - this.paid.at < 30_000) return this.paid;
+    const rounds = this.ctx.storage.sql.exec<{ job: string; address: string; amount: number; at: number }>("SELECT job, address, amount, COALESCE(over, at) at FROM rounds WHERE amount > 0 AND at > ? ORDER BY at DESC LIMIT 20000", now - REIGN_MS - ROUND_LASTS).toArray();
+    this.paid = { rounds, kings: kingsOf(rounds, now), at: now };
+    return this.paid;
+  }
+  private week = (job: string, address: string) => earnedIn(this.reign().rounds, job, address, Date.now());
+
+  /** What each play to earn game gave, what it may give, its king and its swaps. */
   private pots(made: Made[]): State["pots"] {
     const sql = this.ctx.storage.sql, waiting = sql.exec<{ job: string }>("SELECT job FROM pools ORDER BY n DESC LIMIT 20").toArray().map((r) => r.job); // also a game that finished a moment ago
     return Object.fromEntries([...new Set([...Object.keys(OWN_RULES), ...made.filter((g) => g.earn || g.play).map((g) => g.job), ...waiting])].map((id) => {
-      const p = this.numberOf(id), pot = { given: this.given(id), budget: this.budget(id) };
+      const p = this.numberOf(id), king = this.reign().kings.games[id], pot = { given: this.given(id), budget: this.budget(id), ...(king ? { king } : {}) };
       if (!p?.open) return [id, pot];
       const last = sql.exec<{ who: string; buy: number; at: number }>("SELECT who, buy, at FROM swappers WHERE n = ? ORDER BY at DESC LIMIT 12", p.n).toArray().map((s) => ({ ...s, buy: !!s.buy }));
       const here = sql.exec<{ c: number }>("SELECT COUNT(*) c FROM swappers WHERE n = ?", p.n).one().c; // newer than what the last refresh read on Ethereum
@@ -421,7 +434,7 @@ export class Arcade extends DurableObject<Env> {
     return made ? (JSON.parse(made.game) as Made).earn ?? null : null;
   }
   /** Starts a round. Nobody starts one that cannot pay. */
-  openRound(visitor: string, job: string, address: string, rule: Rule): { round: string; due: number } | Refusal {
+  openRound(visitor: string, job: string, address: string, rule: Rule): { round: string; due: number; week: number | null } | Refusal {
     const sql = this.ctx.storage.sql, now = Date.now(), snap = this.snapshot();
     if (this.given(job) >= this.budget(job)) return { problem: `This game gave away all of its ${this.budget(job).toLocaleString("en-US")} $DOITFORIMD. You can still play it for fun.`, status: 409 };
     if (this.today(job, visitor, address) >= DAY_MOST) return { problem: `You earned ${DAY_MOST.toLocaleString("en-US")} $DOITFORIMD in this game today, and that is the most for one day. You can still play it for fun.`, status: 409 };
@@ -431,29 +444,32 @@ export class Arcade extends DurableObject<Env> {
     sql.exec("DELETE FROM rounds WHERE amount = 0 AND (at < ?1 OR (payout IS NULL AND job = ?2 AND visitor = ?3 AND address = ?4 AND id NOT IN (SELECT id FROM rounds WHERE payout IS NULL AND job = ?2 AND visitor = ?3 AND address = ?4 ORDER BY at DESC LIMIT 1)))", now - ROUND_LASTS, job, visitor, address);
     const round = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     sql.exec("INSERT INTO rounds (id, job, visitor, address, at, coin, task) VALUES (?, ?, ?, ?, ?, ?, ?)", round, job, visitor, address, now, rule.coin, rule.task);
-    return { round, due: this.due(address) };
+    return { round, due: this.due(address), week: this.week(job, address) };
   }
   /** Ends a round and pays what waits for this player. The same round again gets the same answer, so a lost answer costs nothing. */
   async closeRound(visitor: string, round: string, coins: number, tasks: number): Promise<Earned | Refusal> {
     const sql = this.ctx.storage.sql, now = Date.now();
-    const r = sql.exec<{ job: string; visitor: string; address: string; at: number; coin: number; task: number; amount: number; payout: string | null }>("SELECT * FROM rounds WHERE id = ?", round).toArray()[0];
+    const r = sql.exec<{ job: string; visitor: string; address: string; at: number; coin: number; task: number; amount: number; payout: string | null; over: number | null }>("SELECT * FROM rounds WHERE id = ?", round).toArray()[0];
     if (!r) return { problem: "This round is too old, so it does not count any more. Play another one.", status: 404 };
     let limit: Earned["limit"] = null;
     if (r.payout === null) {
       const full = worth(r, coins, tasks, (now - r.at) / 1000), left = this.budget(r.job) - this.given(r.job), today = DAY_MOST - this.today(r.job, r.visitor, r.address);
       r.amount = Math.max(0, Math.min(full, left, today)); r.payout = "";
       if (full > r.amount || Math.min(left, today) === r.amount) limit = left <= today ? "game" : "day";
-      sql.exec("UPDATE rounds SET amount = ?, payout = '' WHERE id = ?", r.amount, round);
+      r.over = now; this.paid = null;
+      sql.exec("UPDATE rounds SET amount = ?, payout = '', over = ? WHERE id = ?", r.amount, now, round);
       sql.exec("INSERT INTO given VALUES (?, ?) ON CONFLICT(job) DO UPDATE SET tokens = tokens + excluded.tokens", r.job, r.amount);
       log("round", { job: r.job, coins, tasks, seconds: Math.round((now - r.at) / 1000), earned: r.amount });
     }
+    // The same round again gets the same answer: it took the crown when the last change of a head has its time.
+    const { news } = this.reign().kings, race = { week: this.week(r.job, r.address), crown: news?.game === r.job && news.at === r.over && news.who === shortAddress(r.address) };
     if (r.payout && r.payout !== round) { // an earlier or later payment took these tokens along
       const by = sql.exec<{ hash: string | null; answer: string | null }>("SELECT hash, answer FROM asked WHERE id = ?", r.payout).toArray()[0];
-      return { earned: r.amount, due: this.due(r.address), limit, sent: by?.hash ? { hash: by.hash, sure: !!by.answer, paid: null } : null };
+      return { ...race, earned: r.amount, due: this.due(r.address), limit, sent: by?.hash ? { hash: by.hash, sure: !!by.answer, paid: null } : null };
     }
     const out = r.payout === round || this.due(r.address) >= LEAST_SENT ? await this.payPlayer(visitor, r.address, round) : null;
     if (out && "problem" in out) log("prize_waits", { address: r.address, problem: out.problem });
-    return { earned: r.amount, due: this.due(r.address), limit, sent: out && !("problem" in out) ? { hash: out.hash, sure: out.sure, paid: "paid" in out ? Number(out.paid) : null } : null };
+    return { ...race, earned: r.amount, due: this.due(r.address), limit, sent: out && !("problem" in out) ? { hash: out.hash, sure: out.sure, paid: "paid" in out ? Number(out.paid) : null } : null };
   }
   /** Sends a player the tokens that wait. When it cannot, they wait on, and tick() tries again. */
   private payPlayer(visitor: string, address: string, id: string) {
@@ -708,7 +724,7 @@ export class Arcade extends DurableObject<Env> {
     for (const r of this.ctx.storage.sql.exec<{ game: string; n: number }>("SELECT game, n FROM plays")) plays[r.game] = r.n;
     return { stats: snap?.stats ?? null, here: here.size, playing, plays, derby: snap?.derby ?? null, season: snap?.season ?? null, built: snap?.built ?? [], made,
       tokensPerImdusd: snap?.token?.per ?? null, pots: this.pots(made),
-      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, rally: this.rally(), clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
+      pool: snap?.pool?.eth ? { total: imd(BigInt(snap.pool.ready) + BigInt(snap.pool.donated) + BigInt(snap.gifts ?? "0")), imdusd: imd(BigInt(snap.pool.imdusd) + BigInt(snap.pool.pot?.imdusd ?? 0)), eth: imd(BigInt(snap.pool.eth) + BigInt(snap.pool.pot?.eth ?? 0)), token: snap.token?.held ? imd(BigInt(snap.token.held) + BigInt(snap.pool.pot?.token ?? 0)) : null } : null, ordersRunning: snap?.ordersRunning ?? 0, kings: { top: this.reign().kings.top, news: this.reign().kings.news }, rally: this.rally(), clicks: this.clicks(), asOf: snap?.asOf ?? 0 };
   }
 
   /** Counted at each refresh and not at each ping, because it reads whole tables. */

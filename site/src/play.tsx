@@ -170,7 +170,7 @@ export function Player({ id, fresh }: { id: string; fresh?: Game }) {
       <h1 className="sr">{game.name}</h1>
       <div className="stage">
         {game.away ? <Away game={game} /> : <Frame key={`${id} ${round}`} url={frameUrl(game)} title={game.name} poster={<Art game={game} />} kind={game.kind} game={game} />}
-        {game.play && game.earn ? <HookPlay key={game.id} job={game.job!} rule={game.play} host={frameUrl(game)} pot={leftOf(game.earn)} /> : game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
+        {game.play && game.earn ? <HookPlay key={game.id} job={game.job!} rule={game.play} host={frameUrl(game)} pot={leftOf(game.earn)} king={game.earn.king} /> : game.earn && <Earn key={game.id} job={game.job ?? game.id} rule={game.earn} host={frameUrl(game)} restarts={round} swaps={!!game.pool} />}
         {game.earn && hooked(game) && <GameSwap key={`swap ${game.id}`} id={game.id} host={frameUrl(game)} pool={game.pool} hook={game.hook} swaps={game.swaps} pot={leftOf(game.earn)} moves={!!game.play} />}
         {open === "games" && <Panel game={game} close={() => setOpen(null)} />}
         {open === "record" && <RecordPanel rec={rec} game={game} close={() => setOpen(null)} />}

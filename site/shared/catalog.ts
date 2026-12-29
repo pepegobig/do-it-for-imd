@@ -160,7 +160,7 @@ export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}),
   }));
   const all = [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];
-  return all.map((g) => { const p = pots[g.id]; return g.earn && p ? { ...g, earn: { ...g.earn, given: p.given, budget: p.budget }, ...(p.pool ? { pool: p.pool } : {}), ...(p.swaps ? { swaps: p.swaps } : {}) } : g; });
+  return all.map((g) => { const p = pots[g.id]; return g.earn && p ? { ...g, earn: { ...g.earn, given: p.given, budget: p.budget, ...(p.king ? { king: p.king } : {}) }, ...(p.pool ? { pool: p.pool } : {}), ...(p.swaps ? { swaps: p.swaps } : {}) } : g; });
 }
 /** Games with a trading pool of their own (the owner, 2026-12-25: they have a label like play to earn games). */
 export const hooked = (g: Game) => !!(g.pool || g.hook || g.play);

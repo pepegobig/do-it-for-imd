@@ -632,3 +632,27 @@ test("the page writes both coins with a $ (the owner, 2026-12-25 and 2026-12-27)
   const seen = readdirSync(src).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => readFileSync(new URL(f, src), "utf8").split("\n").filter((l) => !note.test(l) && bare.test(l.split(" // ")[0]!)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   assert.deepEqual(seen, []);
 });
+
+// ── the kings of the games ──
+import { ago, earnedIn, kingsOf, race, REIGN_MS, SITS_OUT } from "../shared/kings.ts";
+test("the king of a game earned the most in it in seven days, and a crown changes its head only when somebody has more", () => {
+  const now = 100 * REIGN_MS, [a, b, c, out] = [`0xaaaa${"0".repeat(32)}aaaa`, `0xbbbb${"0".repeat(32)}bbbb`, `0xcccc${"0".repeat(32)}cccc`, `0xd4d1${"0".repeat(32)}1018`], at = (min: number) => now - min * 60_000;
+  assert.deepEqual(kingsOf([], now), { games: {}, top: [], news: null });
+  const rounds = [
+    { job: "ships", address: c, amount: 9000, at: now - REIGN_MS }, // too old by now
+    { job: "ships", address: a, amount: 500, at: at(90) }, { job: "ships", address: b, amount: 500, at: at(80) }, // the same number: the king stays
+    { job: "ships", address: b, amount: 10, at: at(12) }, { job: "ships", address: a, amount: 5, at: at(5) },
+    { job: "dogs", address: a, amount: 300, at: at(60) }, { job: "dogs", address: out, amount: 1000, at: at(3) }, { job: "dogs", address: c, amount: 0, at: at(2) },
+  ];
+  const k = kingsOf([...rounds].reverse(), now);
+  assert.deepEqual(k.games, { ships: { who: "0xbbbb…bbbb", tokens: 510 }, dogs: { who: "0xaaaa…aaaa", tokens: 300 } });
+  assert.deepEqual(k.top, [{ who: "0xaaaa…aaaa", tokens: 805 }, { who: "0xbbbb…bbbb", tokens: 510 }]); assert.deepEqual(k.news, { game: "ships", who: "0xbbbb…bbbb", at: at(12) });
+  assert.equal(earnedIn(rounds, "ships", a, now), 505); assert.equal(earnedIn(rounds, "ships", c, now), 0); assert.equal(earnedIn(rounds, "dogs", out, now), null); assert.ok(SITS_OUT.every((w) => /^0x[0-9a-f]{4}…[0-9a-f]{4}$/.test(w)));
+});
+test("the bar over a game says how far the crown is", () => {
+  const king = { who: "0xbbbb…bbbb", tokens: 3410 }, me = "0xaaaa…aaaa";
+  assert.equal(race(king, me, 2160, true), "King: 3,410. You need 1,251 more."); assert.equal(race(king, me, 3410, true), "King: 3,410. You need 1 more."); assert.equal(race(king, me, 3411, true), "Enough for the crown. Finish the round!");
+  assert.equal(race(king, king.who, 3500, true), "You are the king with 3,500. Defend it!"); assert.equal(race(king, null, null, false), "King: 0xbbbb…bbbb with 3,410"); assert.equal(race(king, me, null, false), "King: 0xbbbb…bbbb with 3,410");
+  assert.equal(race(undefined, me, 0, false), "The crown is free. Take it!"); assert.equal(race(undefined, me, 50, true), "Finish the round and the crown is yours"); assert.equal(race(undefined, null, null, false), "The crown is free");
+  assert.deepEqual([0, 59, 12 * 60, 3 * 3600, 50 * 3600].map((s) => ago(0, s * 1000)), ["just now", "just now", "12 min ago", "3 h ago", "2 days ago"]);
+});

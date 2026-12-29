@@ -13,6 +13,7 @@ import { Address } from "./more.tsx";
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener">{children}</a>;
 const ASKED: [string, ReactNode][] = [
   ["Do I need a wallet?", "Not to play. A few games sell something extra, such as a live swing in Swarm Derby, and only those ask for one."],
+  ["How do I become the king of a game?", "Earn the most $DOITFORIMD in it in the last seven days. Every game with the label \"Play to earn\" has a crown, and a crown without a head is free. There is no prize, only the fame."],
   ["Who pays when I press the FREE button?", "The pot. Each hit swaps 1 or 2 $imdUSD, or as many $DOITFORIMD, and the pot keeps what it gets. Your own coins are never touched."],
   ["Does my free press help others play?", "Not with money. Each press costs the pot a small network fee. The ping-pong is there so that you can make real swaps without a wallet, and it keeps both coins of the pot even. Donations and swaps with your own coins are what fill the pot."],
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the FREE button going. Another 0.25% goes to the IMD network."],

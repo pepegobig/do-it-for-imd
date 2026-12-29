@@ -2,9 +2,10 @@
 import type { Rule } from "./earn.ts";
 import type { HookRule, Swaps } from "./hook.ts";
 import type { PlayRule } from "./hookplay.ts";
+import type { King, Kings } from "./kings.ts";
 import type { RallyView } from "./rally.ts";
 /** Whole DOITFORIMD that a play to earn game gave to players, and that it may give in its life. pool: its number in the hook, when that pool is open. */
-export interface Pot { given: number; budget: number; pool?: number; swaps?: Swaps }
+export interface Pot { given: number; budget: number; pool?: number; swaps?: Swaps; king?: King }
 
 export type OwnGame = "feed-squeek" | "swarm-derby"; // shown from hosts of their own. Pepes Armed With AI is in ../../games
 
@@ -53,8 +54,9 @@ export interface Made { levels?: LevelFile | null; more?: number; earn?: Rule & 
 export type LevelFile = "json" | "js";
 
 /** The end of a play to earn round, in whole DOITFORIMD. due: what waits for the next payment. limit: what cut the
- *  round short, if anything did. paid: null when an earlier payment took it along. */
-export interface Earned { earned: number; due: number; limit: "day" | "game" | null; sent: { hash: string; sure: boolean; paid: number | null } | null }
+ *  round short, if anything did. paid: null when an earlier payment took it along. week: what this wallet has in this game in seven days (kings.ts).
+ *  crown: this round made it the king. */
+export interface Earned { week: number | null; crown: boolean; earned: number; due: number; limit: "day" | "game" | null; sent: { hash: string; sure: boolean; paid: number | null } | null }
 
 /** What the arcade counted since its start, for the scoreboard on /how. free: orders that the donations paid. earned is in DOITFORIMD. week: players of this week. */
 export interface Stats { hours: number; week: number; orders: number; free: number; earned: number; rounds: number; earners: number }
@@ -72,6 +74,7 @@ export interface State {
   tokensPerImdusd: string | null; // whole DOITFORIMD for one imdUSD
   made: Made[]; // games that visitors ordered here, newest first. They join the arcade by themselves
   pots: Record<string, Pot>; // each play to earn game, by id
+  kings: Pick<Kings, "top" | "news">; // the king of each game is in its pot
   rally: RallyView; // ping-pong on the pink sign
   clicks: { total: number }; // all swaps on the pink sign that ever went through
   asOf: number; // unix ms of the last successful refresh

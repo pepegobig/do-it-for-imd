@@ -3,8 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { BUDGET, DAY_MOST, LEAST_SENT, ROUND_MOST, type Rule, ruleText, shortAddress as short } from "../shared/earn.ts";
+import { type King, race } from "../shared/kings.ts";
 import type { Earned } from "../shared/types.ts";
 import { count, roundOver, useArcade } from "./arcade.tsx";
+import { Crown } from "./icons.tsx";
 import { ask } from "./wallet.ts";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -57,16 +59,16 @@ export function AddressAsk({ title, text, small, yes, go, skip }: { title: strin
 
 /** Asks for an address, counts what the game reports, and has the tokens sent when a round ends. `restarts` changes when the
  *  visitor restarts the game. `host` is the game's own address: only messages from there count, and only that page hears the pot. */
-export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: string; rule: Rule & { given?: number; budget?: number }; host: string; restarts?: number; swaps?: boolean }) {
+export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: string; rule: Rule & { given?: number; budget?: number; king?: King }; host: string; restarts?: number; swaps?: boolean }) {
   const client = useQueryClient(), per = useArcade()?.tokensPerImdusd ?? null, pot = leftOf(rule);
   const [mode, setMode] = useState<"ask" | "on" | "off">("ask"), [address, setAddress] = useState(known);
-  const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null);
+  const [got, setGot] = useState({ coins: 0, tasks: 0 }), [end, setEnd] = useState<{ text: string; hash?: string } | null>(null), [week, setWeek] = useState<number | null>(null); // week: what this wallet earned here in seven days, before the round that runs
   const round = useRef<Round | null>(null), turn = useRef(0), began = useRef(0); // began: when the game started its round, also without an address
 
   function begin(to: string): Round {
-    const r: Round = { coins: 0, tasks: 0, name: null, id: post<{ round: string }>("/api/earn/start", { job, address: to }).then((out) => {
+    const r: Round = { coins: 0, tasks: 0, name: null, id: post<{ round: string; week: number | null }>("/api/earn/start", { job, address: to }).then((out) => {
       if ("problem" in out) { setMode("off"); setEnd({ text: out.problem }); return null; }
-      return (r.name = out.round);
+      setWeek(out.week); return (r.name = out.round);
     }, () => { setEnd({ text: "The connection broke, so this round does not count." }); return null; }) };
     round.current = r; setGot({ coins: 0, tasks: 0 });
     return r;
@@ -83,12 +85,12 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
       try {
         const out = await post<Earned>("/api/earn/end", { round: id, coins: r.coins, tasks: r.tasks });
         if ("problem" in out) return say(out.problem);
-        tell({ arcade: "paid", earned: out.earned });
+        tell({ arcade: "paid", earned: out.earned }); setWeek(out.week);
         void client.invalidateQueries({ queryKey: ["state"] });
-        const most = out.limit === "day" ? ` You reached the ${n(DAY_MOST)} of today in this game.` : out.limit === "game" ? " This game has now given away all it had." : "";
-        if (out.sent) return say(`${out.sent.sure ? "Sent" : "On its way:"} ${n(out.sent.paid ?? out.earned)} $DOITFORIMD to ${short(address)}.${most}`, out.sent.hash);
+        const most = out.limit === "day" ? ` You reached the ${n(DAY_MOST)} of today in this game.` : out.limit === "game" ? " This game has now given away all it had." : "", won = out.crown ? "The crown is yours! " : "";
+        if (out.sent) return say(`${won}${out.sent.sure ? "Sent" : "On its way:"} ${n(out.sent.paid ?? out.earned)} $DOITFORIMD to ${short(address)}.${most}`, out.sent.hash);
         if (!out.earned && !out.due) return say(`This round paid nothing.${most}`);
-        return say(out.due < LEAST_SENT ? `You have ${n(out.due)} $DOITFORIMD. They are sent from ${LEAST_SENT} on, so play another round.${most}` : `You earned ${n(out.earned)} $DOITFORIMD. ${n(out.due)} wait for you and are sent by themselves a little later.${most}`);
+        return say(won + (out.due < LEAST_SENT ? `You have ${n(out.due)} $DOITFORIMD. They are sent from ${LEAST_SENT} on, so play another round.${most}` : `You earned ${n(out.earned)} $DOITFORIMD. ${n(out.due)} wait for you and are sent by themselves a little later.${most}`));
       } catch { await wait(3000 * (i + 1)); } // the same round again gets the same answer
     }
     say("The connection broke before we heard the end. If the round arrived, your tokens come by themselves.");
@@ -131,9 +133,9 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
   const back = () => gameFrame()?.focus();
   async function join(to: string): Promise<string | null> {
     setEnd(null);
-    const out = await post<{ round: string }>("/api/earn/start", { job, address: to });
+    const out = await post<{ round: string; week: number | null }>("/api/earn/start", { job, address: to });
     if ("problem" in out) return out.problem;
-    setAddress(to); setGot({ coins: 0, tasks: 0 }); setMode("on");
+    setAddress(to); setWeek(out.week); setGot({ coins: 0, tasks: 0 }); setMode("on");
     round.current = { id: Promise.resolve(out.round), name: out.round, coins: 0, tasks: 0 };
     return null;
   }
@@ -141,10 +143,11 @@ export function Earn({ job, rule, host, restarts = 0, swaps = false }: { job: st
   const counted = [got.coins && count(got.coins, "coin"), got.tasks && count(got.tasks, "task")].filter(Boolean).join(", ");
   return (
     <>
-      <div className="earn-bar">
+      <div className="earn-bar" data-end={(!!end && !playing) || undefined}>
         <p role="status">{mode === "on" && playing ? <><b>{n(worth)} $DOITFORIMD</b> <span>{counted}{worth === ROUND_MOST ? ", the most for one round" : ""}</span></>
           : end ? <>{end.text} {end.hash && <a href={`https://etherscan.io/tx/${end.hash}`} target="_blank" rel="noopener">See it on Etherscan</a>}</>
           : mode === "off" ? "You play just for fun." : `Play to earn: ${ruleText(rule)}.`}</p>
+        <p className="race"><Crown />{race(rule.king, mode === "on" ? short(address) : null, mode === "on" && week !== null ? week + worth : null, playing)}</p>
         {mode === "on" && playing ? <button type="button" onClick={() => { void finish(); back(); }}>Send them now</button> : mode !== "ask" && <button type="button" onClick={() => setMode("ask")}>{mode === "on" ? `To ${short(address)}` : "Earn $DOITFORIMD"}</button>}
       </div>
       {mode === "ask" && <AddressAsk title="Play to earn" yes="Play and earn" text={<>You get {ruleText(rule)}. When your round ends, they go to your Ethereum address.</>}
