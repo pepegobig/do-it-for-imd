@@ -2,7 +2,7 @@
 // asked for it on 2026-12-25, and the owner wants it all on one page.
 // Every sentence here is a claim about money, so change it together with worker/pool.ts, worker/purse.ts, wallet/fees.mts, shared/earn.ts and shared/token.ts.
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { SWARM } from "../shared/catalog.ts";
 import { BUDGET, DAY_MOST, ROUND_MOST } from "../shared/earn.ts";
 import { CHART, HOOK, HOOK_AUDIT, HOOK_FEE, percent } from "../shared/token.ts";
@@ -36,6 +36,30 @@ const RIVALS = [
   { name: "OpenGame", url: "https://opengame.io/", what: "Free browser games from independent creators, and game jams." },
 ];
 
+/** A number that counts up when it comes into view, and again from the old number when a new one arrives. */
+function Count({ to }: { to: number | string | undefined }) {
+  const box = useRef<HTMLSpanElement>(null), from = useRef(0), [seen, setSeen] = useState(false), [now, setNow] = useState(0);
+  const end = Number(to ?? NaN), digits = String(to ?? "").split(".")[1]?.length ?? 0;
+  useEffect(() => {
+    const look = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) { setSeen(true); look.disconnect(); } });
+    look.observe(box.current!);
+    return () => look.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!seen || Number.isNaN(end)) return;
+    const start = performance.now(), first = from.current, ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1100;
+    let frame = 0;
+    const step = (t: number) => {
+      const k = ms ? Math.min(1, Math.max(0, t - start) / ms) : 1, v = first + (end - first) * (1 - (1 - k) ** 3);
+      from.current = v; setNow(v);
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [seen, end]);
+  return <span ref={box} style={{ "--letters": Number.isNaN(end) ? 1 : end.toLocaleString("en-US").length } as CSSProperties}>{Number.isNaN(end) ? "–" : now.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}</span>;
+}
+
 export function How() {
   const state = useArcade(), games = useGames(), pool = state?.pool, d = state?.derby, s = state?.stats;
   const scores: [string, [string, number | string | undefined][]][] = [
@@ -64,17 +88,17 @@ export function How() {
           </ul>
         </div>
       </section>
-      <section aria-labelledby="asked">
-        <h2 id="asked">What people ask</h2>
-        <dl>{ASKED.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>
-      </section>
       <section aria-labelledby="numbers">
         <h2 id="numbers">The numbers so far</h2>
         <div className="scores">
           {scores.map(([name, rows]) => (
-            <article key={name}><h3>{name}</h3><dl>{rows.map(([what, n]) => <div key={what}><dt>{what}</dt><dd>{typeof n === "number" ? n.toLocaleString("en-US") : n ?? "–"}</dd></div>)}</dl></article>
+            <article key={name}><h3>{name}</h3><dl>{rows.map(([what, n]) => <div key={what}><dt>{what}</dt><dd><Count to={n} /></dd></div>)}</dl></article>
           ))}
         </div>
+      </section>
+      <section aria-labelledby="asked">
+        <h2 id="asked">What people ask</h2>
+        <dl>{ASKED.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>
       </section>
       <section aria-labelledby="unites">
         <h2 id="unites">Swarm Unites</h2>
