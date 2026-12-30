@@ -6,6 +6,8 @@ export const Remix = icon("M4 7h3.5l9 10H20M4 17h3.5l2.6-2.9M13.6 9.9L16.5 7H20M
 export const Plus = icon("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8");
 export const Info = icon("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01");
 export const Share = icon("M12 15V4M8 7.5L12 4l4 3.5M5 12v7h14v-7");
+export const Moon = icon("M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z");
+export const Sun = icon("M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4");
 export const Home = icon("M4 11l8-7 8 7M6 10v10h12V10");
 export const Record = () => <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.6" fill="#ff5c4d" stroke="none" /></svg>;
 export const Crown = () => <svg className="crown-icon" viewBox="0 0 24 20" aria-hidden="true"><path d="M2 17 L1 5 L7.5 10 L12 2 L16.5 10 L23 5 L22 17 Z" /></svg>;

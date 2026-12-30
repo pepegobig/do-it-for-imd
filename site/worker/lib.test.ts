@@ -683,3 +683,10 @@ test("a king with a username shows it, and the race still knows the wallet", () 
   assert.deepEqual(k.games.g, { who: "0xaaaa…aaaa", name: "Carrot Fren", tokens: 100 }); assert.deepEqual(k.top, [k.games.g]); assert.equal(k.news?.name, "Carrot Fren");
   assert.equal(race(k.games.g, null, null, false), "King: Carrot Fren with 100"); assert.equal(race(k.games.g, "0xaaaa…aaaa", 100, false), "You are the king with 100. Defend it!");
 });
+
+test("the dark look has a value for every colour of the light one, and it is set before the page is drawn", () => {
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8"), css = read("../src/styles.css"), page = read("../index.html");
+  const names = (start: string) => [...css.slice(css.indexOf(start)).split("}")[0]!.matchAll(/(--[a-z]+):/g)].map((m) => m[1]);
+  assert.ok(names(":root, .donate").length > 10); assert.deepEqual(names(':root[data-theme="dark"] {'), names(":root, .donate"));
+  assert.ok(page.indexOf('<script src="/theme.js">') > 0 && page.indexOf("/theme.js") < page.indexOf("</head>"));
+});
