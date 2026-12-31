@@ -7,7 +7,7 @@ import { type Game, hooked, FEATURED, remixable } from "../shared/catalog.ts";
 import { ago, called } from "../shared/kings.ts";
 import { age, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
-import type { Toy } from "../shared/toys.ts";
+import { isToy, type Toy } from "../shared/toys.ts";
 import { count, useArcade, useGames } from "./arcade.tsx";
 import { useRally } from "./court.tsx";
 import { golden, onGolden } from "./golden.ts";
@@ -21,9 +21,9 @@ import type { Tile } from "./world/wall.ts";
 const drawable = () => { try { const c = document.createElement("canvas"), g = c.getContext("webgl2", { failIfMajorPerformanceCaveat: !/^#(room|test)$/.test(location.hash) }) as WebGL2RenderingContext | null, soft = !location.hash && /swiftshader|llvmpipe|software|basic render/i.test(String(g?.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? 7937))); g?.getExtension("WEBGL_lose_context")?.loseContext(); return !!g && !soft; } catch { return false; } };
 let been = false; // somebody who comes back from a game is still in the hall. A fresh page starts at the door
 const tileOf = (g: Game, state: State | undefined, note: string): Tile => ({ id: g.id, name: g.name, art: g.art ?? null, note, king: g.earn?.king ? called(g.earn.king) : null, tokens: g.earn?.king?.tokens.toLocaleString("en-US") ?? "", earn: !!g.earn, hook: hooked(g), star: g.id === FEATURED });
-const NEAR: Partial<Record<Spot, string>> = { table: "Hit the ball", sign: "Spin the sign", gong: "Hit the gong", pot: "Donate", game: "Commission a game", hook: "Commission a v4hook", kings: "See the leaderboard" };
-const WALKS: [Spot, string][] = [["games", "Games"], ["table", "Ping-pong"], ["sign", "Spin"], ["gong", "Gong"], ["pot", "Pot"], ["game", "Commission a game"], ["hook", "Commission a v4hook"]];
-const STARTS: Record<"hit" | Toy, string> = { hit: "Nice hit! The ball flies until Ethereum confirms the swap.", door: "You turned the knob. That is a real swap, and Ethereum confirms it now.", sign: "Wheee! It spins until Ethereum confirms your swap.", gong: "Goooong! It rings until Ethereum confirms your swap." };
+const NEAR: Partial<Record<Spot, string>> = { table: "Hit the ball", sign: "Spin the sign", gong: "Hit the gong", wave: "Send Adam surfing", slot: "Pull the lever", pot: "Donate", game: "Commission a game", hook: "Commission a v4hook", kings: "See the leaderboard" };
+const WALKS: [Spot, string][] = [["games", "Games"], ["table", "Ping-pong"], ["sign", "Spin"], ["gong", "Gong"], ["wave", "Surf"], ["slot", "Slots"], ["pot", "Pot"], ["game", "Commission a game"], ["hook", "Commission a v4hook"]];
+const STARTS: Record<"hit" | Toy, string> = { hit: "Nice hit! The ball flies until Ethereum confirms the swap.", door: "You turned the knob. That is a real swap, and Ethereum confirms it now.", sign: "Wheee! It spins until Ethereum confirms your swap.", gong: "Goooong! It rings until Ethereum confirms your swap.", wave: "Cowabunga! Adam rides until Ethereum confirms your swap.", slot: "Here we go! The last wheel spins until Ethereum confirms your swap." };
 interface News { id: number; text: string; link: string; busy: boolean }
 
 export function World() {
@@ -53,7 +53,7 @@ function Room({ fail }: { fail: () => void }) {
     const s = space.current; if (!s) return;
     if (what === "door") { if (phase !== "door") return; if (!golden()) press("door"); return void s.enter(); }
     if (what === "table") { if (!s.canHit || waiting.current.has("hit")) return void tell(rally?.r.ball ? `${rally.r.ball.who} hit it. Wait until the ball lands.` : "The ball is on its way."); s.play("table"); return press("hit"); }
-    if (what === "sign" || what === "gong") { s.play(what); if (rally?.r.toys?.[what].on && !waiting.current.has(what)) return void tell(`${rally.r.toys[what].on!.who} did it a moment ago. The next swap can go when Ethereum has confirmed that one.`); return press(what); }
+    if (isToy(what)) { s.play(what); if (rally?.r.toys?.[what].on && !waiting.current.has(what)) return void tell(`${rally.r.toys[what].on!.who} did it a moment ago. The next swap can go when Ethereum has confirmed that one.`); return press(what); }
     if (what === "pot") return void pot.current?.showModal(); if (what === "game") return void go({ to: "/make" }); if (what === "hook") return void go({ to: "/make", search: { kind: "hook" } }); if (what === "kings") return void go({ to: "/leaderboard" });
   };
 

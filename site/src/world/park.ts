@@ -6,14 +6,10 @@ import type { Toys } from "../../shared/toys.ts";
 import type { Parts } from "./mesh.ts";
 import { neon, type Neon } from "./neon.ts";
 import { Pepe, toon } from "./pepe.ts";
-import { board, canvas, DISPLAY, fit, HAND, type Paint, STEEL, TEXT } from "./signs.ts";
+import { canvas, DISPLAY, fit, HAND, Plate, STEEL } from "./signs.ts";
 
 const std = (color: number, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const at = (o: THREE.Object3D, x: number, z: number, turn = 0) => { o.position.set(x, 0, z); o.rotation.y = turn; return o; };
-/** A small plate that counts, next to a toy. */
-class Plate { private paint: Paint = canvas(512, 256); readonly root: THREE.Group; private was = ""; constructor(foot = 0.72) { this.root = board(0.92, 0.46, foot, this.paint, { posts: 1, lit: 0.75, back: 0x2a2d33, edge: 0.03 }).root; }
-  say(big: string, small: string, color = "#ffcf6b") { const key = big + small; if (key === this.was) return; this.was = key; this.paint.draw((c, w, h) => { c.fillStyle = "#14161b"; c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 26); c.fill(); c.strokeStyle = color; c.lineWidth = 6; c.stroke(); c.textAlign = "center"; c.fillStyle = color; fit(c, big, DISPLAY, 74, w - 60); c.fillText(big, w / 2, 122); c.fillStyle = "#dfe5e8"; fit(c, small, `600 ${TEXT}`.replace("600 ", ""), 38, w - 60); c.fillText(small, w / 2, 192); }); } }
-
 const L = 1.52, TOP = 0.66; // half the table's length, its height
 export class Table {
   readonly root = new THREE.Group(); readonly hit: THREE.Object3D[] = []; private ball: THREE.Mesh; private trail: THREE.Mesh[] = []; private players: Pepe[]; private view: { r: RallyView; ahead: number } | null = null; private wasBall = 0; private landed = 0; private plate = new Plate(1.35); private path: THREE.Vector3[] = []; pock: (hard: boolean) => void = () => {};

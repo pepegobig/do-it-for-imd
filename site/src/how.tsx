@@ -14,7 +14,8 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => <a hr
 const ASKED: [string, ReactNode][] = [
   ["Do I need a wallet?", "Not to play. A few games sell something extra, such as a live swing in Swarm Derby, and only those ask for one."],
   ["How do I become the king of a game?", "Earn the most $DOITFORIMD in it in the last seven days. Every game with the label \"Play to earn\" has a crown, and a crown without a head is free. There is no prize, only the fame. Pick a username where you type your address, and everybody sees it in place of the address."],
-  ["Who pays when I turn the door knob?", "The pot. The door, the ping-pong ball, the sign and the gong each make one real swap of 1 or 2 $imdUSD, or as many $DOITFORIMD, and the pot keeps what it gets. Your own coins are never touched."],
+  ["Who pays when I turn the door knob?", "The pot. The door and every toy in the fidget park (the ping-pong ball, the sign, the gong, Adam on his wave, and the slot machine) each make one real swap of 1 or 2 $imdUSD, or as many $DOITFORIMD, and the pot keeps what it gets. Your own coins are never touched."],
+  ["Can I win something at the slot machine?", "No. It starts on three winners and always ends on three rugs. It takes nothing from you and pays nothing. Every pull is one free swap of the pot."],
   ["Why is my door golden?", "You made a swap with your own coins, so you just walk in, without a free swap. Your browser remembers it."],
   ["Does my free swap help others play?", "Not with money. Each one costs the pot a small network fee. The toys are there so that you can make real swaps without a wallet, and it keeps both coins of the pot even. Donations and swaps with your own coins are what fill the pot."],
   ["What if I swap my own coins?", "You keep what you get, and 1% goes into the pot. From a buy, that 1% becomes IMD for new games. From a sell, it keeps the free toys going. Another 0.25% goes to the IMD network."],

@@ -17,7 +17,7 @@ export function outlined(geometry: THREE.BufferGeometry, material: THREE.Materia
 const SKIN = 0x5d8f38, WHITE = 0xf4f6ee, LIPS = 0xa9583c, SHORTS = 0xc08f52, BLACK = 0x07090a, ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 export const TALL = 1.36; // metres
 export class Pepe {
-  readonly root = new THREE.Group(); private body = new THREE.Group(); private head = new THREE.Group(); private face = new THREE.Group(); private legs: THREE.Group[] = []; private arms: THREE.Group[] = [];
+  readonly root = new THREE.Group(); private pose = new THREE.Group(); private down = 99; private body = new THREE.Group(); private head = new THREE.Group(); private face = new THREE.Group(); private legs: THREE.Group[] = []; private arms: THREE.Group[] = [];
   private lids: THREE.Group; private mouth: THREE.Group; private yaw = 0; private pitch = 0; private stride = 0; private pace = 0; private t = Math.random() * 9; private swingAt = 9; private hop = 0; private blink = 3;
   /** Where he looks, from his own body: radians to the left and up. */
   readonly gaze = { yaw: 0, pitch: 0 }; talking = 0; speed = 0; reach = 0; cheer = 0;
@@ -31,14 +31,17 @@ export class Pepe {
     // the lids: green shells that close over the eyes
     this.lids = new THREE.Group(); for (const x of [-0.262, 0.262]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(0.208, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), toon(SKIN)), at = new THREE.Group(); at.position.set(x, 1.7, -0.335); at.add(lid); this.lids.add(at); } skull.add(this.lids);
     add(this.body, "shirt", shirt); ink(this.body, "inkBody"); add(this.body, "shorts", SHORTS);
-    for (const [name, x] of [["legL", -0.34], ["legR", 0.34]] as const) { const [hip, l] = joint(x, 0.36, 0, this.root); add(l, name, SKIN); this.legs.push(hip); }
+    for (const [name, x] of [["legL", -0.34], ["legR", 0.34]] as const) { const [hip, l] = joint(x, 0.36, 0, this.pose); add(l, name, SKIN); this.legs.push(hip); }
     for (const [name, x] of [["armL", -0.6], ["armR", 0.6]] as const) { const [shoulder, l] = joint(x, 1.0, 0, this.body); add(l, name, SKIN); this.arms.push(shoulder); }
-    this.root.add(this.body); this.root.scale.setScalar(TALL / 2.05);
+    this.pose.add(this.body); this.root.add(this.pose); this.root.scale.setScalar(TALL / 2.05);
   }
   /** Something in his right hand, for example a paddle. */
   hold(o: THREE.Object3D) { o.position.set(0.7, 0.43, -0.1).sub(new THREE.Vector3(0.6, 1.0, 0)); this.arms[1]!.add(o); }
   swing() { this.swingAt = 0; }
   jump() { this.hop = 1; }
+  /** The ground goes away under him: he lands on his back, lies there for a moment, and gets up. */
+  fall() { this.down = 0; this.cheer = 0; }
+  get lies() { return this.down < 2.9; }
   headAt(out: THREE.Vector3) { return this.head.getWorldPosition(out).add(new THREE.Vector3(0, 0.62 * this.root.scale.y * 1.5, 0)); }
   update(dt: number) {
     this.t += dt; const t = this.t, k = ease(dt, 5.5); this.yaw += (THREE.MathUtils.clamp(this.gaze.yaw, -2.45, 2.45) - this.yaw) * k; this.pitch += (THREE.MathUtils.clamp(this.gaze.pitch, -0.5, 0.55) - this.pitch) * k;
@@ -47,7 +50,8 @@ export class Pepe {
     this.pace += (this.speed - this.pace) * ease(dt, 9); this.stride += dt * (3 + this.pace * 3.2) * Math.min(1, this.pace * 1.5); const go = Math.min(1, this.pace / 1.6), s = Math.sin(this.stride * 2), c = Math.cos(this.stride * 2); this.hop = Math.max(0, this.hop - dt * 2.2); const up = Math.sin(this.hop * Math.PI);
     this.legs[0]!.rotation.x = s * 0.95 * go; this.legs[1]!.rotation.x = -s * 0.95 * go; this.legs[0]!.position.y = 0.36 + Math.max(0, c) * 0.07 * go; this.legs[1]!.position.y = 0.36 + Math.max(0, -c) * 0.07 * go;
     this.body.position.y = Math.abs(c) * 0.05 * go + Math.sin(t * 1.9) * 0.008 * (1 - go); this.body.rotation.set(-0.07 * go, s * 0.09 * go, c * 0.06 * go); this.body.scale.set(1 + Math.sin(t * 1.9) * 0.006, 1 - Math.sin(t * 1.9) * 0.006 + up * 0.06, 1); this.root.position.y = up * 0.42;
-    this.swingAt += dt; const w = this.swingAt < 0.5 ? Math.sin((this.swingAt / 0.5) * Math.PI) : 0; this.arms[0]!.rotation.set(-s * 0.8 * go - this.cheer * 2.7, 0, -this.cheer * 0.35 - 0.04); this.arms[1]!.rotation.set(s * 0.8 * go + this.reach * 1.35 + w * 1.7 - this.cheer * 2.7, w * 0.7, this.cheer * 0.35 + 0.04); this.cheer = Math.max(0, this.cheer - dt * 0.8);
+    this.down += dt; const d = this.down, lie = d < 0.42 ? (d / 0.42) ** 1.6 : d < 2.1 ? 1 : d < 2.9 ? 0.5 + 0.5 * Math.cos(((d - 2.1) / 0.8) * Math.PI) : 0, kick = d < 2.1 ? lie : 0; this.pose.rotation.x = lie * 1.5; this.pose.position.set(0, lie * 0.55 + (d < 0.42 ? Math.sin((d / 0.42) * Math.PI) * 0.75 : d < 0.7 ? Math.sin(((d - 0.42) / 0.28) * Math.PI) * 0.14 : 0), -lie * 0.7); if (kick) { this.legs[0]!.rotation.x = kick * (1.1 + Math.sin(d * 13) * 0.3); this.legs[1]!.rotation.x = kick * (1.1 - Math.sin(d * 13) * 0.3); }
+    this.swingAt += dt; const w = this.swingAt < 0.5 ? Math.sin((this.swingAt / 0.5) * Math.PI) : 0; this.arms[0]!.rotation.set(-s * 0.8 * go - this.cheer * 2.7, 0, -this.cheer * 0.35 - 0.04 - lie * 1.15); this.arms[1]!.rotation.set(s * 0.8 * go + this.reach * 1.35 + w * 1.7 - this.cheer * 2.7, w * 0.7, this.cheer * 0.35 + 0.04 + lie * 1.15); this.cheer = Math.max(0, this.cheer - dt * 0.8);
     this.talking = Math.max(0, this.talking - dt); const open = this.talking > 0 ? 0.55 + 0.45 * Math.sin(t * 17) * Math.sin(t * 7.3) : 0; this.mouth.scale.set(1 - open * 0.1, 1 + open * 0.55, 1);
     if ((this.blink -= dt) < 0) this.blink = 2.2 + Math.random() * 3.5; const shut = this.blink < 0.13 ? 1 : 0; for (const l of this.lids.children) l.rotation.x = shut ? -1.5 : 0.28; this.lids.visible = true;
   }

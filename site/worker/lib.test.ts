@@ -701,7 +701,11 @@ test("a toy is busy until Ethereum confirms its swap, and only a confirmed swap 
 });
 test("a door never waits for somebody else's turn", () => {
   assert.equal(seen(turned(STILL, "door", "A", 1), 2).door.on, null); assert.equal(rested(STILL, "door", "A", 5, true).door.n, 1);
-  assert.ok(isToy("door") && isToy("sign") && isToy("gong") && !isToy("slot") && !isToy(undefined));
+  assert.ok(isToy("door") && isToy("sign") && isToy("gong") && isToy("wave") && isToy("slot") && !isToy("table") && !isToy(undefined));
+});
+test("a toy that is newer than the kept turns starts at nothing", () => {
+  const { door, sign, gong } = rested(STILL, "gong", "A", 5, true), now = seen({ door, sign, gong }, 9);
+  assert.equal(now.gong.n, 1); assert.deepEqual(now.slot, STILL.slot); assert.equal(rested(now, "slot", "A", 9, true).slot.n, 1);
 });
 test("the wall of the front page has a small picture of every game that has one", () => {
   for (const g of CATALOG) if (g.art?.startsWith("/art/")) assert.ok(existsSync(new URL(`../public/world/t/${g.art.slice(5)}`, import.meta.url)), `${g.id}: run node tools/thumbs.mjs`);

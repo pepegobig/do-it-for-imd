@@ -556,7 +556,7 @@ export class Arcade extends DurableObject<Env> {
     if (mine() && !open && !(again && "problem" in done)) this.finish("problem" in done ? "back" : "land");
     return done;
   }
-  // ── the door, the sign and the gong of the front page (../shared/toys.ts) ──
+  // ── the door and the toys of the front page (../shared/toys.ts) ──
   private toys(): Toys { return seen(this.ctx.storage.kv.get<Toys>("toys") ?? STILL, Date.now()); }
   private showToys(t: Toys) { this.ctx.storage.kv.put("toys", t); this.tell(RALLY, this.rally()); }
   /** One free turn. It swaps the coin of which the pot has more, so the two sides stay even. */

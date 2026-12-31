@@ -25,3 +25,6 @@ export function bulbs(w: number, h: number, y: number, color: number) {
   const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), n), m = new THREE.Matrix4(), c = new THREE.Color(); at.forEach(([x, v], i) => mesh.setMatrixAt(i, m.makeTranslation(x, y + v, 0.07)));
   return { mesh, run: (t: number) => { for (let i = 0; i < n; i++) mesh.setColorAt(i, c.set(color).multiplyScalar((i + Math.floor(t * 7)) % 4 === 0 ? 4.5 : 0.7)); mesh.instanceColor!.needsUpdate = true; } };
 }
+/** A small plate that counts, next to a toy. */
+export class Plate { private paint: Paint = canvas(512, 256); readonly root: THREE.Group; private was = ""; constructor(foot = 0.72) { this.root = board(0.92, 0.46, foot, this.paint, { posts: 1, lit: 0.75, back: 0x2a2d33, edge: 0.03 }).root; }
+  say(big: string, small: string, color = "#ffcf6b") { const key = big + small; if (key === this.was) return; this.was = key; this.paint.draw((c, w, h) => { c.fillStyle = "#14161b"; c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 26); c.fill(); c.strokeStyle = color; c.lineWidth = 6; c.stroke(); c.textAlign = "center"; c.fillStyle = color; fit(c, big, DISPLAY, 74, w - 60); c.fillText(big, w / 2, 122); c.fillStyle = "#dfe5e8"; fit(c, small, TEXT, 38, w - 60); c.fillText(small, w / 2, 192); }); } }
