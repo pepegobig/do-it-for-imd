@@ -9,8 +9,10 @@ import { framePolicy, upstreamUrl } from "./lib.ts";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 /** Games in ../../games. They need nothing but their own files. */
-const HERE = ["pepes-armed", "hook-games"]; // hook-games: the page that every pure hook game starts from. /make shows it in practice mode
+const HERE = ["pepes-armed", "storm-watch", "hook-games"]; // hook-games: the page that every pure hook game starts from. /make shows it in practice mode
 const ALONE = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+/** A 3D game also loads its own models, and unpacks them with WebAssembly. */
+const MODELS = ALONE.replace("script-src 'self' 'unsafe-inline'", "script-src 'self' 'wasm-unsafe-eval'").replace("img-src 'self' data:", "img-src 'self' data: blob:").replace("connect-src 'none'", "connect-src 'self' blob:");
 
 export default {
   async fetch(request, env) {
@@ -23,8 +25,8 @@ export default {
       const r = await env.ASSETS.fetch(new Request(url.origin + url.pathname.slice(2), { method: request.method }));
       if (r.status !== 200) return text("Not found", 404);
       const headers = new Headers(r.headers);
-      headers.set("content-security-policy", framePolicy(ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
-      headers.set("cache-control", "public, max-age=120");
+      headers.set("content-security-policy", framePolicy(game === "storm-watch" ? MODELS : ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
+      headers.set("cache-control", `public, max-age=${url.pathname.includes("/assets/") ? 604800 : 120}`); // models and pictures keep their names, so a changed one needs a new name
       return new Response(r.body, { status: 200, headers });
     }
     const target = upstreamUrl(url.pathname, url.search);

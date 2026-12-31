@@ -21,6 +21,8 @@ export const OWN_RULES: Record<string, Rule> = {
   // games/pepes-armed: the terrace slice is one coin, the VIP slice one task, the golden slice at the top four tasks. The climb is
   // skill only: no dice, no entry fee, and a swap wins nothing.
   "pepes-armed": { coin: 50, task: 250, says: "50 $DOITFORIMD for the terrace slice, 250 for the VIP slice or 1,000 for the golden slice" },
+  // games/storm-watch: a coin is a doubloon in the beam. A task is a wave that nobody survives, a boat that comes home, or the whole night.
+  "storm-watch": { coin: 10, task: 50 },
 };
 
 /** The line in the order that says what the game pays. The order is public at IMD, and only our Worker writes this line, because a

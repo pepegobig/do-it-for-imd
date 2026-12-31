@@ -1,0 +1,27 @@
+{
+  "name": "storm-watch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types src/*.test.ts",
+    "assets": "node tools/assets.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^6.0.2",
+    "@fontsource/im-fell-double-pica": "^6.0.1",
+    "@fontsource/im-fell-double-pica-sc": "^6.0.0",
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/three": "^0.184.1",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

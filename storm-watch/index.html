@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#060a10" />
+    <link rel="icon" href="data:," />
+    <title>Ghost Ships: Storm Watch</title>
+    <meta name="description" content="Keep the light. Burn the ghost ships before they reach the rocks." />
+  </head>
+  <body data-screen="load">
+    <canvas id="sea" aria-label="The sea at night, seen from a lighthouse. Move the light with the mouse, a finger or the arrow keys."></canvas>
+    <div id="points" aria-hidden="true"></div>
+    <div class="hud" id="hud" inert>
+      <div class="tally"><strong id="score">0</strong><span id="combo"></span><p><span id="coins" class="coins">0</span><span id="tasks" class="tasks">0</span></p></div>
+      <div class="bearing"><canvas id="bearing" width="1040" height="104" aria-hidden="true"></canvas><p id="wave"></p></div>
+      <div class="tools"><button id="mute" type="button" aria-label="Sound" aria-pressed="true"></button><button id="pause" type="button" aria-label="Pause"></button></div>
+      <div class="lamps" id="lamps" role="img"></div>
+      <button class="horn" id="horn" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" /><circle id="charge" cx="50" cy="50" r="45" pathLength="100" /></svg><span>Horn</span></button>
+    </div>
+    <p class="notice" id="notice" role="status"></p>
+    <main id="screen"></main>
+    <div class="veil" id="veil"><p id="loading" role="status">Lighting the lamp</p><div class="bar"><i id="progress"></i></div></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

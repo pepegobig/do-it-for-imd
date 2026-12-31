@@ -1,6 +1,7 @@
-// The day (UTC) on which the swarm first published each fixed game, from IMD's public list, read on 2026-12-25. A game that is not
+// The day (UTC) on which each fixed game was first published, from IMD's public list, read on 2026-12-25. A game that is not
 // here has no known day, so it never counts as new. Visitors' games carry their own day (Made.added).
 export const BUILT: Record<string, string> = {
+  "storm-watch": "2026-12-31",
   "christmas-tree": "2026-12-10",
   "feed-squeek": "2026-11-10",
   "tiny-tow-truck": "2026-12-24",

@@ -20,6 +20,8 @@ export interface Game {
   controls: string;
   money: string;
   art?: string; // without a picture, the list shows the name in big letters
+  by?: string; // who made it, when it is not the usual builder of its kind
+  closed?: true; // ours, but its code is not a base that the swarm can remix
   source: string; // the code, or for live and official games the builder's own page
   code?: string; // live and official: the public code that a remix starts from (code.ts)
   away?: true; // its builder refuses frames, so it opens on its own page
@@ -108,6 +110,13 @@ const FIXED: Game[] = [
     money: "Free to play. A slice pays 50, 250 or 1,000 $DOITFORIMD from the pot, while it lasts. Nobody pays to win.", earn: OWN_RULES["pepes-armed"]!, pool: 1,
     art: "/art/pepes.webp", source: "https://github.com/pepegobig/pepes-armed-with-ai",
   },
+  {
+    id: "storm-watch", kind: "ours", name: "Ghost Ships: Storm Watch", line: "Keep the lighthouse burning in a 3D storm, and burn the ghost ships with your beam.",
+    controls: "Point, drag or use the arrow keys to turn the light. Space sounds the horn. Best on a computer or a newer phone.",
+    money: "Free to play. A coin pays 10 $DOITFORIMD and a task 50 from the pot, while it lasts.", earn: OWN_RULES["storm-watch"]!, closed: true,
+    by: "Made with GameBuilder and Claude. Its rules come from Ghost Ships, which the IMD swarm built. Open source.",
+    art: "/art/storm-watch.webp", source: "https://github.com/pepegobig/do-it-for-imd/tree/main/storm-watch",
+  },
   live("frog-blast", "Frog Blast", "Drop bombs in a garden maze and be the last frog standing.", "https://frog-blast-garden-bomb-arena.imd.site/"),
   guest("wheel-run", "Wheel Run", "Run for as long as you can through the deep burrow.", "Space or Up jumps, Down slides.", "launch-2956-build-publish-wheel-run"),
   live("squeek-penalty", "Squeek Penalty", "A quick penalty shootout between very competitive hamsters.", "https://squeek-penalty-tiny-paws-big-pre.imd.site/"),
@@ -165,7 +174,7 @@ export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
 /** Games with a trading pool of their own (the owner, 2026-12-25: they have a label like play to earn games). */
 export const hooked = (g: Game) => !!(g.pool || g.hook || g.play);
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). */
-export const remixable = (g: Game) => g.kind === "ours" || g.kind === "guest" || g.kind === "made" || !!g.code;
+export const remixable = (g: Game) => !g.closed && (g.kind === "ours" || g.kind === "guest" || g.kind === "made" || !!g.code);
 /** Games where earning makes no sense, so their picture has no "Remix, make play to earn" (the owner, 2026-12-25: leave out what does not fit). */
 const NO_EARNING = [
   "christmas-tree", "swarmvent", "changeme", "imd-picks", // not games
