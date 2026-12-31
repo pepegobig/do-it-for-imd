@@ -687,6 +687,22 @@ test("a king with a username shows it, and the race still knows the wallet", () 
 test("the dark look has a value for every colour of the light one, and it is set before the page is drawn", () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8"), css = read("../src/styles.css"), page = read("../index.html");
   const names = (start: string) => [...css.slice(css.indexOf(start)).split("}")[0]!.matchAll(/(--[a-z]+):/g)].map((m) => m[1]);
-  assert.ok(names(":root, .donate").length > 10); assert.deepEqual(names(':root[data-theme="dark"] {'), names(":root, .donate"));
+  assert.ok(names(":root, .donate").length > 10); assert.deepEqual(names(':root[data-theme="dark"],'), names(":root, .donate"));
   assert.ok(page.indexOf('<script src="/theme.js">') > 0 && page.indexOf("/theme.js") < page.indexOf("</head>"));
+});
+
+import { FORGET_MS, isToy, rested, seen, STILL, turned } from "../shared/toys.ts";
+test("a toy is busy until Ethereum confirms its swap, and only a confirmed swap counts", () => {
+  const on = turned(STILL, "gong", "Carrot Fren", 1000);
+  assert.deepEqual(seen(on, 2000).gong.on, { who: "Carrot Fren", at: 1000 }); assert.equal(seen(on, 2000).sign.on, null);
+  assert.deepEqual(rested(on, "gong", "Carrot Fren", 9000, true).gong, { n: 1, on: null, last: { who: "Carrot Fren", at: 9000 } });
+  assert.deepEqual(rested(on, "gong", "Carrot Fren", 9000, false).gong, { n: 0, on: null, last: null }); // nothing was swapped
+  assert.equal(seen(on, 1000 + FORGET_MS).gong.on, null); // nobody heard the end of it
+});
+test("a door never waits for somebody else's turn", () => {
+  assert.equal(seen(turned(STILL, "door", "A", 1), 2).door.on, null); assert.equal(rested(STILL, "door", "A", 5, true).door.n, 1);
+  assert.ok(isToy("door") && isToy("sign") && isToy("gong") && !isToy("slot") && !isToy(undefined));
+});
+test("the wall of the front page has a small picture of every game that has one", () => {
+  for (const g of CATALOG) if (g.art?.startsWith("/art/")) assert.ok(existsSync(new URL(`../public/world/t/${g.art.slice(5)}`, import.meta.url)), `${g.id}: run node tools/thumbs.mjs`);
 });

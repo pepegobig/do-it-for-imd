@@ -1,5 +1,6 @@
 // Swaps imdUSD and DOITFORIMD in their Uniswap v4 pool, from the visitor's wallet through Uniswap's Universal Router. The router
 // may take exactly this swap's amount, by a Permit2 signature that ends after 20 minutes. Loaded only when somebody swaps.
+import { makeGolden } from "./golden.ts";
 import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem/utils";
 import { abi, arrived, balanceCall, type Hex, playerData, quoteAnswer, quoteCall, type Receipt, routerCall } from "../shared/uniswap.ts";
 import { IMDUSD, type PoolKey, poolOf, QUOTER, ROUTER } from "../shared/token.ts";
@@ -36,7 +37,7 @@ const open = (): Last[] => { try { return (JSON.parse(localStorage.getItem(LAST)
 const save = (list: Last[]) => { try { localStorage.setItem(LAST, JSON.stringify(list)); } catch { /* private window */ } };
 const forget = (hash: string) => save(open().filter((l) => l.hash !== hash));
 /** Tells the counter about a swap that went through. The site checks it on Ethereum. It is only for fun, so a failure is silent. */
-const count = (hash: string) => fetch("/api/click", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hash }) }).then(() => {}, () => {});
+const count = (hash: string) => fetch("/api/click", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hash }) }).then(makeGolden, makeGolden); // and a real swap makes the door on the front page golden
 /** A swap that was sent earlier, in any tab, also before a reload. It must be settled before a new one. */
 export async function lastSwap(): Promise<{ got: bigint; token: string } | null> {
   if (open().length) await connect(false); // the wallet must look on Ethereum

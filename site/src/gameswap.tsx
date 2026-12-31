@@ -9,7 +9,7 @@ import { WalletError } from "../shared/x402.ts";
 import { pressEnded, pressId, useArcade } from "./arcade.tsx";
 import { needMore } from "./more.tsx";
 import { gameFrame } from "./earn.tsx";
-import { nice, units } from "./hooksign.tsx";
+import { nice, units } from "./presses.ts";
 
 const GOLDEN = "imd-golden"; // game -> until when this browser's player is golden there
 const golden = (): Record<string, number> => { try { return (JSON.parse(localStorage.getItem(GOLDEN) ?? "{}") as Record<string, number>) ?? {}; } catch { return {}; } };

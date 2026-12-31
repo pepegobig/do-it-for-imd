@@ -2,6 +2,7 @@
 // even by itself. The ball flies as long as Ethereum needs. Everybody plays one rally together. The Worker keeps it (../worker/index.ts), and
 // the page draws it (../src/hooksign.tsx).
 import type { Side } from "./hookplay.ts";
+import type { Toys } from "./toys.ts";
 
 /** Somebody has to hit the ball back in this time, or pepe drops it. */
 export const DROP_MS = 5 * 60_000;
@@ -12,7 +13,8 @@ export interface Ball { from: Side; at: number; who: string; real?: true }
 /** n: hits in a row that Ethereum confirmed. side: where the ball lies, or where it was hit. since: when it landed there, and null while no rally runs.
  *  last: the hit before, for its name and its colour. dropped: the end of the rally before. */
 export interface Rally { n: number; best: number; side: Side; since: number | null; ball: Ball | null; last: (Ball & { landed: number }) | null; dropped: { n: number; at: number } | null }
-export interface RallyView extends Rally { now: number }
+/** With the other toys, because a page that watches the rally also sees them. */
+export interface RallyView extends Rally { now: number; toys?: Toys }
 
 export const other = (side: Side): Side => (side === "left" ? "right" : "left");
 export const FRESH: Rally = { n: 0, best: 0, side: "right", since: null, ball: null, last: null, dropped: null };

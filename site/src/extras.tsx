@@ -33,7 +33,8 @@ function Choice({ on, turn, name, children, more }: { on: boolean; turn: () => v
   return <div data-on={on || undefined}><label className="earn-on"><input type="checkbox" checked={on} onChange={turn} /><b>{name}</b><span>{children}</span></label>{more}</div>;
 }
 
-export function Extras({ value: e, set }: { value: ExtrasForm; set: (e: ExtrasForm) => void }) {
+/** `only`: the page makes games without a hook ("earn"), or only games with one ("hook"). A remix can have both. */
+export function Extras({ value: e, set, only }: { value: ExtrasForm; set: (e: ExtrasForm) => void; only?: "earn" | "hook" }) {
   const pays = { coin: Number(e.coinPays), task: Number(e.taskPays) };
   const lasts = (["coin", "task"] as const).filter((k) => e[k] && pays[k] > 0).map((k) => count(Math.floor(BUDGET / pays[k]), k)).join(" or ");
   const number = (key: "coinPays" | "taskPays" | "goalEvery", on: boolean, least: number, most: number, before: string, after: string) => (
@@ -43,7 +44,7 @@ export function Extras({ value: e, set }: { value: ExtrasForm; set: (e: ExtrasFo
     <>
       <fieldset className="earn" data-on={e.earn || undefined}>
         <legend className="sr">Play to earn</legend>
-        <label className="earn-on"><input type="checkbox" checked={e.earn} onChange={() => set({ ...e, earn: !e.earn, hook: !e.earn && e.hook })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
+        <label className="earn-on"><input type="checkbox" checked={e.earn} disabled={only === "hook"} onChange={() => set({ ...e, earn: !e.earn, hook: !e.earn && e.hook })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
         {e.earn && <>
           <div className="earn-styles">
             <Choice on={e.coin} turn={() => set({ ...e, coin: !e.coin })} name="Collect coins" more={number("coinPays", e.coin, 1, LIMIT.coin.most, "1 coin =", "$DOITFORIMD")}>Coins lie around in the game, and players grab them on the way.</Choice>
@@ -52,9 +53,9 @@ export function Extras({ value: e, set }: { value: ExtrasForm; set: (e: ExtrasFo
           <p className="hint">{lasts && `Your ${n(BUDGET)} $DOITFORIMD pay for ${lasts}. `}One round pays up to {n(ROUND_MOST)}.</p>
         </>}
       </fieldset>
-      <fieldset className="earn hook" data-on={e.hook || undefined}>
+      {only !== "earn" && <fieldset className="earn hook" data-on={e.hook || undefined}>
         <legend className="sr">v4 hook</legend>
-        <label className="earn-on"><input type="checkbox" checked={e.hook} onChange={() => set({ ...e, hook: !e.hook, earn: e.earn || !e.hook })} /><b>Add a V4 HOOK to your game</b><span>Your game gets its own $DOITFORIMD pool on Ethereum, and a spot where players swap. {percent(HOOK_FEE.pot)} of each swap goes into your game's prize pot.</span></label>
+        <label className="earn-on"><input type="checkbox" checked={e.hook} disabled={only === "hook"} onChange={() => set({ ...e, hook: !e.hook, earn: e.earn || !e.hook })} /><b>Add a V4 HOOK to your game</b><span>Your game gets its own $DOITFORIMD pool on Ethereum, and a spot where players swap. {percent(HOOK_FEE.pot)} of each swap goes into your game's prize pot.</span></label>
         {e.hook && <>
           <h3>What does a swap do in your game?</h3>
           <div className="earn-styles">
@@ -65,7 +66,7 @@ export function Extras({ value: e, set }: { value: ExtrasForm; set: (e: ExtrasFo
           </div>
           <p className="hint">Nobody pays to win: a free swap does the same as a swap with own coins, and the prizes are for playing. {percent(HOOK_FEE.donation)} of each swap lets other people play for free.</p>
         </>}
-      </fieldset>
+      </fieldset>}
     </>
   );
 }

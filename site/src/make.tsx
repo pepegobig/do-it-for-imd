@@ -48,7 +48,7 @@ function useResume(resume: () => void) {
 }
 
 export function Make() {
-  const { kind, earn, hook, like, of } = useSearch({ strict: false }) as { kind?: "level" | "hook"; earn?: true; hook?: true; like?: string; of?: string }, level = kind === "level", pure = kind === "hook", go = useNavigate();
+  const { kind, earn, hook, like, of } = useSearch({ strict: false }) as { kind?: "level" | "hook"; earn?: true; hook?: true; like?: string; of?: string }, level = kind === "level", pure = kind === "hook", v4 = pure || !!hook, go = useNavigate(); // v4: this is the page for v4 hooks. Games without one have a page of their own (the owner, 2026-12-30)
   const [rule, setRule] = useState<{ kind: PlayKind; size: 0 | 1 | 2; win: string }>({ kind: "tug", size: 0, win: String(WIN.usual) });
   const [idea, setIdea] = useState(() => { const g = like ? findGame(like) : undefined; return g ? `A new game with this idea: ${g.line} ` : ""; }), [name, setName] = useState(""), [look, setLook] = useState(LOOKS[0]!), [extras, setExtras] = useState(() => extrasFor(undefined, earn, hook));
   const orders = usePay(), { pay, free, resume, step, error, setError } = orders;
@@ -57,7 +57,7 @@ export function Make() {
   if (level && of && state && !grows?.levels) return <header className="intro"><h1>No new levels here</h1><p>The levels of this game are not files that the swarm can add to. You can remix the game instead. <Link to="/remix/$game" params={{ game: of }}>Remix it</Link></p></header>;
   const start = ([n, i]: [string, string]) => { setIdea(i); setName(n); setError(""); };
   function any() { const others = IDEAS.filter(([n]) => n !== name); start(others[Math.floor(Math.random() * others.length)]!); }
-  const turn = (to?: "hook") => { setError(""); setIdea(""); setName(""); void go({ to: "/make", search: to ? { kind: to } : {}, replace: true, resetScroll: false }); };
+  const turn = (to: "pure" | "own") => { setError(""); setIdea(""); setName(""); setExtras(extrasFor(undefined, true, true)); void go({ to: "/make", search: to === "pure" ? { kind: "hook" } : { hook: true }, replace: true, resetScroll: false }); };
   function order(how: typeof pay) {
     if (pure) {
       const win = Number(rule.win || NaN);
@@ -73,17 +73,17 @@ export function Make() {
   return (
     <>
       <header className="intro">
-        <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : "Make a game"}</h1>
-        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : "Say what you want to play. The IMD swarm builds it, and you play it here."}</p>
+        <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : v4 ? "Commission a v4hook" : "Commission a game"}</h1>
+        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : v4 ? "A game where real swaps do something. The IMD swarm builds it, we open its pool, and you play it here." : "Say what you want to play. The IMD swarm builds it, and you play it here."}</p>
       </header>
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="order">
           <div className="sheet">
             {level ? of ? <GameLevel key={of} of={of} game={grows?.name ?? "this game"} orders={orders} /> : <LevelOrder orders={orders} /> : <>
-            <fieldset className="switch"><legend className="sr">What do you make?</legend>
-              <label><input type="radio" name="what" checked={!pure} onChange={() => turn()} /><b>Any game</b><span>Your own idea, with levels</span></label>
-              <label><input type="radio" name="what" checked={pure} onChange={() => turn("hook")} /><b>A v4 hook game</b><span>Swaps are the moves</span></label>
-            </fieldset>
+            {v4 && <fieldset className="switch"><legend className="sr">What do you make?</legend>
+              <label><input type="radio" name="what" checked={pure} onChange={() => turn("pure")} /><b>Swaps are the moves</b><span>Tug of war, a boss fight and more</span></label>
+              <label><input type="radio" name="what" checked={!pure} onChange={() => turn("own")} /><b>Your own game</b><span>With a v4 hook in it</span></label>
+            </fieldset>}
             {pure ? <HookForm rule={rule} set={(x) => { setRule(x); setError(""); }} idea={idea} name={name} start={start} setIdea={(x) => { setIdea(x); setError(""); }} /> : <>
             <label>Your idea
               <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6} placeholder="What does the player do? How does a round end? What is different in each level?" />
@@ -92,7 +92,7 @@ export function Make() {
             </>}
             <label><span>Name <small>(optional)</small></span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
             <fieldset><legend>Look</legend><div className="chips">{LOOKS.map((l) => <button key={l} type="button" aria-pressed={l === look} onClick={() => setLook(l)}>{l}</button>)}</div></fieldset>
-            {!pure && <Extras value={extras} set={(e) => { setExtras(e); setError(""); }} />}
+            {!pure && <Extras value={extras} only={v4 ? "hook" : "earn"} set={(e) => { setExtras(e); setError(""); }} />}
             <PayButtons step={step} error={error} label="Make it" onFree={() => order(free)} onPay={() => order(pay)} />
             </>}
           </div>

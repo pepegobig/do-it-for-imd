@@ -15,6 +15,7 @@ import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from 
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { type Live, type PlayRule, type Round, type Side, until } from "../shared/hookplay.ts";
 import { back, type Ball, clock as rallyClock, FRESH, fuller, hit, isHeavy, land, LOST_MS, type Rally, type RallyView, wakeAt } from "../shared/rally.ts";
+import { isToy, rested, seen, STILL, type Toy, type Toys, turned } from "../shared/toys.ts";
 import { earnedIn, type Kings, kingsOf, type PaidRound, REIGN_MS } from "../shared/kings.ts";
 import { gamePool } from "../shared/token.ts";
 import { idOf } from "../shared/uniswap.ts";
@@ -527,11 +528,11 @@ export class Arcade extends DurableObject<Env> {
   }
   private rally(): RallyView {
     const now = Date.now(), was = this.ctx.storage.kv.get<Rally>(RALLY) ?? FRESH, r = rallyClock(was, fuller(...this.sides()), now);
-    return r === was ? { ...r, now } : this.serve(r);
+    return r === was ? { ...r, now, toys: this.toys() } : this.serve(r);
   }
   /** Keeps the rally, tells every page that watches, and plans when to look again. */
   private serve(r: Rally): RallyView {
-    const view = { ...r, now: Date.now() };
+    const view = { ...r, now: Date.now(), toys: this.toys() };
     this.ctx.storage.kv.put(RALLY, r); this.tell(RALLY, view);
     this.ctx.waitUntil(this.wake(wakeAt(r)));
     return view;
@@ -553,6 +554,18 @@ export class Arcade extends DurableObject<Env> {
     // While a transaction may still go through, its note is open, and settle() finds its end.
     const open = sql.exec("SELECT 1 FROM asked WHERE id = ? AND answer IS NULL AND hash IS NOT NULL", id).toArray().length > 0;
     if (mine() && !open && !(again && "problem" in done)) this.finish("problem" in done ? "back" : "land");
+    return done;
+  }
+  // ── the door, the sign and the gong of the front page (../shared/toys.ts) ──
+  private toys(): Toys { return seen(this.ctx.storage.kv.get<Toys>("toys") ?? STILL, Date.now()); }
+  private showToys(t: Toys) { this.ctx.storage.kv.put("toys", t); this.tell(RALLY, this.rally()); }
+  /** One free turn. It swaps the coin of which the pot has more, so the two sides stay even. */
+  async toyForFree(visitor: string, id: string, toy: Toy) {
+    const again = this.ctx.storage.sql.exec("SELECT 1 FROM asked WHERE id = ?", id).toArray().length > 0, who = nameOf(visitor), busy = this.toys()[toy].on; // the same press again gets the first answer, and it is no second turn
+    if (busy && !again) return { problem: `${busy.who} was faster. wait until ethereum confirms.`, status: 409 };
+    if (!again) this.showToys(turned(this.toys(), toy, who, Date.now()));
+    const done = await this.pay(visitor, id, fuller(...this.sides()) === "right" ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter));
+    if (!again) this.showToys(rested(this.toys(), toy, who, Date.now(), !("problem" in done) && done.sure));
     return done;
   }
   private finish(how: "land" | "back") {
@@ -852,9 +865,10 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     if (!["same-origin", null].includes(request.headers.get("sec-fetch-site"))) return answer({ problem: "free swaps work only on this site." }, 403);
     const body = await read(request, 200), visitor = await visitorOf(request);
     if (!isId(body?.id)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
-    const { id, game, back } = body as { id: string; game?: unknown; back?: unknown };
+    const { id, game, back, toy } = body as { id: string; game?: unknown; back?: unknown; toy?: unknown };
+    if (toy !== undefined && !isToy(toy)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
     if (game && !(typeof game === "string" && /^[a-z0-9-]{1,40}$/.test(game))) return answer({ problem: "This game has no pool." }, 400);
-    const done = game ? await arcade.swapForFree(visitor, id, back === true, game as string) : await arcade.hitForFree(visitor, id); // without a game, it is a hit on the pink sign
+    const done = toy ? await arcade.toyForFree(visitor, id, toy) : game ? await arcade.swapForFree(visitor, id, back === true, game as string) : await arcade.hitForFree(visitor, id); // without a game or a toy, it is a hit of the ball
     return "problem" in done ? answer({ problem: done.problem, coin: done.coin }, done.status) : answer(done);
   }
   const watch = /^\/api\/live\/([0-9a-f-]{36}|rally)$/.exec(path);

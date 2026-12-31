@@ -18,7 +18,7 @@ function useNow(every = 30_000) {
 /** Short numbers for the thin box: 2.09M, 11.02, 0.0298. */
 export const brief = (v: string | null | undefined) => { const n = Number(v); return !v || Number.isNaN(n) ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : n >= 1 ? 2 : 4 }); };
 
-function Donate({ state }: { state: State | undefined }) {
+export function Donate({ state }: { state: State | undefined }) {
   return (
     <section className="donate" aria-labelledby="donate">
       <p className="line"><b id="donate">No time to play?</b><span>Donate so others can play.</span></p>

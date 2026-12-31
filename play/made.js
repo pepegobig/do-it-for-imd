@@ -61,6 +61,7 @@ export default {
     if (r.status !== 200) return text("Not found", 404);
     const type = r.headers.get("content-type") ?? "application/octet-stream";
     const list = file?.[1] === "index", change = list ? addToList : !file && type.includes("text/html") ? addToPage : null;
+    if (type.startsWith("image/")) { const image = send(r.body, type); image.headers.set("access-control-allow-origin", "*"); return image; } // the wall of the front page draws the cover in 3D, and a browser allows that only with this
     const page = send(change && levels.length ? change(await r.text(), levels) : r.body, type, change ? 60 : 300); // a new level shows up within two minutes
     return game.first && type.includes("text/html") ? new HTMLRewriter().on("head", { element: (e) => e.prepend(game.first, { html: true }) }).transform(page) : page;
   },

@@ -17,6 +17,7 @@ import { Made, Make, Remix } from "./make.tsx";
 import { NeedMore } from "./more.tsx";
 import { Play } from "./play.tsx";
 import { ThemeSwitch } from "./theme.tsx";
+import { World } from "./world.tsx";
 
 export const NotFound = () => (
   <header className="intro"><h1>Nothing here</h1><p>This page does not exist. <Link to="/">Go to the arcade</Link></p></header>
@@ -29,7 +30,7 @@ function Shell() {
       <a className="skip" href="#main">Skip to the games</a>
       <nav className="top" aria-label="Main">
         <Link to="/" className="mark">Do It For IMD</Link>
-        <span className="nav"><Link to="/" activeOptions={{ exact: true }}>Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link><a href={SWARM} target="_blank" rel="noopener">IMD swarm</a></span>
+        <span className="nav"><Link to="/games">Games</Link><Link to="/make">Make</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link><a href={SWARM} target="_blank" rel="noopener">IMD swarm</a></span>
         <p className="now"><span><b>{state?.here ?? 0}</b> online</span></p>
         <ThemeSwitch />
       </nav>
@@ -37,7 +38,7 @@ function Shell() {
       <NeedMore />
       <footer className="foot">
         <p>Every game here is built with the <a href={SWARM} target="_blank" rel="noopener">IMD swarm</a>.</p>
-        <p><Link to="/">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link></p>
+        <p><Link to="/games">Games</Link><Link to="/make">Make a game</Link><Link to="/leaderboard">Leaderboard</Link><Link to="/how">How it works</Link></p>
       </footer>
     </ArcadeProvider>
   );
@@ -46,7 +47,7 @@ function Shell() {
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 const page = (path: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path, component });
 const router = createRouter({
-  routeTree: root.addChildren([page("/", Home), page("/games", Home), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
+  routeTree: root.addChildren([page("/", World), page("/games", Home), page("/leaderboard", Leaderboard), page("/made/$job", Made), page("/how", How), createRoute({
     getParentRoute: () => root, path: "/onchain", beforeLoad: () => { throw redirect({ to: "/how", hash: "numbers" }); }, // an old address
   }), createRoute({
     getParentRoute: () => root, path: "/remix/$game", component: Remix, validateSearch: (q: Record<string, unknown>): { earn?: true } => (q.earn === true ? { earn: true } : {}),
