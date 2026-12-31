@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Game, hooked, FEATURED, remixable } from "../shared/catalog.ts";
 import { ago, called } from "../shared/kings.ts";
-import { age, rowsOf } from "../shared/rows.ts";
+import { age, placesOf, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
 import { isToy, type Toy } from "../shared/toys.ts";
 import { count, useArcade, useGames } from "./arcade.tsx";
@@ -70,7 +70,7 @@ function Room({ fail }: { fail: () => void }) {
 
   // the wall is hung once, when the numbers are here, so that no game moves away under a finger
   useEffect(() => {
-    if (filled.current) return; const hang = (s: State | undefined) => { if (!space.current || filled.current) return; filled.current = true; const rows = rowsOf(games, s?.plays ?? {}), now = Date.now(), plays = (g: Game) => count(s?.plays[g.id] ?? 0, "play"); void space.current.furnish({ top: rows.top.map((g) => tileOf(g, s, plays(g))), fresh: rows.fresh.map((g) => tileOf(g, s, age(g.added!, now))), all: rows.all.map((g) => tileOf(g, s, plays(g))) }).catch((e) => { console.error(e); fail(); }); };
+    if (filled.current) return; const hang = (s: State | undefined) => { if (!space.current || filled.current) return; filled.current = true; const { park, wall } = placesOf(games), rows = rowsOf(wall, s?.plays ?? {}), now = Date.now(), plays = (g: Game) => count(s?.plays[g.id] ?? 0, "play"); void space.current.furnish({ top: rows.top.map((g) => tileOf(g, s, plays(g))), fresh: rows.fresh.map((g) => tileOf(g, s, age(g.added!, now))), all: rows.all.map((g) => tileOf(g, s, plays(g))), park: park.map((g) => tileOf(g, s, plays(g))) }).catch((e) => { console.error(e); fail(); }); };
     if (!made) return; if (state) return hang(state); const late = setTimeout(() => hang(undefined), 7000); return () => clearTimeout(late); // without the numbers there is no row of the most played games
   }, [state, games, made, fail]);
   useEffect(() => { if (space.current && state) space.current.count({ pool: ([["IMD", state.pool?.total], ["$imdUSD", state.pool?.imdusd], ["ETH", state.pool?.eth], ["$DOITFORIMD", state.pool?.token]] as const).map(([name, have]) => ({ name, have: brief(have) })), kings: (state.kings?.top ?? []).map((k, i) => ({ place: i + 1, who: called(k), tokens: k.tokens.toLocaleString("en-US") })), news: state.kings?.news ? `${called(state.kings.news)} took ${games.find((g) => g.id === state.kings?.news?.game)?.name.split(":")[0] ?? "a crown"} ${ago(state.kings.news.at, Date.now())}` : null }); }, [state, games, phase]);

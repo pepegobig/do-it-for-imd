@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hook games</title>
 <script>
-// The settings of this game. kind: tug, boss, fires, boat or last. size: 0 quick, 1 normal, 2 long rounds.
+// The settings of this game. kind: tug, boss, fires, boat, last, toy, teams or goal. size: 0 quick, 1 normal, 2 long rounds.
 window.SETTINGS = { kind: "tug", size: 0 };
 </script>
 <style>
@@ -42,13 +42,17 @@ const WORDS = {
   fires: { left: "Feed left", right: "Feed right", todo: "Keep both fires burning until sunrise.", won: { all: "Sunrise", none: "A fire went out" } },
   boat: { left: "Lean left", right: "Lean right", todo: "The wave pushes. Lean against it until the harbour.", won: { all: "Safe in the harbour", none: "The boat tipped over" } },
   last: { left: "Take the crown", right: "Take the crown", todo: "Take the crown. Have it when the clock runs out.", won: { last: "The crown stays", none: "Nobody" } },
+  toy: { left: "Press", right: "Press", todo: "Press it. Press it again.", won: {} },
+  teams: { left: "Left team", right: "Right team", todo: "Choose a team. The side with more moves wins.", won: { left: "Left wins", right: "Right wins", none: "A draw" } },
+  goal: { left: "Fill left", right: "Fill right", todo: "Fill both bars together before time runs out.", won: { all: "Done, together", none: "Out of time" } },
 }[kind];
-let state = null, seen = 0, over = 0, sound = null, muted = false;
+const one = kind === "last" || kind === "toy"; // one button is enough. For a toy it sends left and right in turn
+let state = null, turn = 0, seen = 0, over = 0, sound = null, muted = false;
 const beep = (f, long = 0.09, type = "triangle", vol = 0.12) => { if (!sound || muted) return; const o = sound.createOscillator(), g = sound.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, sound.currentTime); g.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + long); o.connect(g).connect(sound.destination); o.start(); o.stop(sound.currentTime + long); };
-document.title = $("title").textContent = PLAYS[kind].name; $("left").textContent = WORDS.left; $("right").textContent = WORDS.right; $("right").hidden = kind === "last";
-const press = (side) => { sound ??= new AudioContext(); if (!state?.ready) return; move(side); beep(side === "left" ? 330 : 440); };
+document.title = $("title").textContent = PLAYS[kind].name; $("left").textContent = WORDS.left; $("right").textContent = WORDS.right; $("right").hidden = one;
+const press = (side) => { sound ??= new AudioContext(); if (!state?.ready) return; if (kind === "toy") side = turn++ % 2 ? "right" : "left"; move(side); beep(side === "left" ? 330 : 440); };
 for (const side of ["left", "right"]) $(side).onclick = () => press(side);
-addEventListener("keydown", (e) => { const side = { ArrowLeft: "left", ArrowRight: "right", " ": kind === "last" ? "left" : null }[e.key]; if (side && !e.repeat) { e.preventDefault(); press(kind === "last" ? "left" : side); } });
+addEventListener("keydown", (e) => { const side = { ArrowLeft: "left", ArrowRight: "right", " ": one ? "left" : null }[e.key]; if (side && !e.repeat) { e.preventDefault(); press(one ? "left" : side); } });
 $("swap").onclick = swap; $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "Sound off" : "Sound on"; $("mute").setAttribute("aria-pressed", muted); };
 
 subscribe((s) => {
@@ -56,8 +60,8 @@ subscribe((s) => {
   const key = (f) => `${f.who}${f.side}`, old = state?.feed ?? [];
   if (state) for (let i = 0; i < s.feed.length && !(old.length && s.feed.slice(i).map(key).join() === old.slice(0, s.feed.length - i).map(key).join()); i++) { event(s.feed[i], i); if (i === 0) beep(s.feed[0].side === "left" ? 220 : 262, 0.05, "sine", 0.05); }
   state = s;
-  $("time").textContent = s.seconds ?? "–"; $("people").textContent = s.players === 1 ? "1 player" : `${s.players} players`; $("swap").hidden = !s.arcade;
-  $("todo").textContent = s.phase === "waiting" ? `${WORDS.todo} Your move starts the round.` : WORDS.todo;
+  $("time").textContent = s.seconds ?? "–"; $("time").hidden = kind === "toy"; $("people").textContent = s.players === 1 ? "1 player" : `${s.players} players`; $("swap").hidden = !s.arcade;
+  $("todo").textContent = s.phase === "waiting" && kind !== "toy" ? `${WORDS.todo} Your move starts the round.` : WORDS.todo;
   for (const side of ["left", "right"]) $(side).disabled = !s.ready;
   if (s.phase === "over" && over !== s.round) { over = s.round; for (const [i, f] of (s.won === "none" ? [220, 175] : [392, 494, 587]).entries()) setTimeout(() => beep(f, 0.22), i * 130); }
   $("end").className = s.phase === "over" ? "on" : "";

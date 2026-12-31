@@ -97,28 +97,35 @@ Add an MIT LICENSE file, a README.md that names the controls, and ${COVER} Befor
   return { action: "job.open", input: { objective, skill: "build-website", ipfs: true, github: true } };
 }
 
-/** The working page of all five hook games, in the public copy of this repository, at a fixed commit (../../games/build.mjs). An order starts from it. */
+/** The working page of all hook games, in the public copy of this repository, at a fixed commit (../../games/build.mjs). An order starts from it. */
 export const TEMPLATE: Source = { repoUrl: "https://github.com/pepegobig/do-it-for-imd.git", baseCommit: "ff052656076dd4668ae9e2b2fd4e4f33f8e961e5" };
+/** What the state means in a game that the visitor describes. */
+const OPEN = {
+  toy: "\n- It is a fidget toy: something that is fun to press again and again. There is no winner, no loser, no clock and no end. Each move starts something that people see and hear at once, that takes a few seconds and looks a little different each time, and moves of many people at once make it bigger. state.moves counts the moves of each side, and it starts again after half a minute without a move.",
+  teams: "\n- Two teams: state.moves counts the moves of each side, and state.left and state.right are their shares from 0 to 1. The side with more moves when the clock runs out wins.",
+  goal: "\n- One goal for all: state.left and state.right show from 0 to 1 how far each of the two jobs is. When both are done before the clock runs out, everybody wins together.",
+};
+const NOT_IN = "\n- The arcade decides who wins, and it knows only the two moves. If the idea asks for a rule that the state does not have, show what comes nearest, and never invent a result.";
 /** A game that is only a v4 hook. The arcade runs its rules, so the swarm gives it a world and draws it. */
 export function playOrder(f: Fields): Order {
   if (!isPlay(f.play)) return fail("Choose a hook game, how long a round is, and what a win pays.");
-  const rule: PlayRule = f.play, idea = words(f.idea, 1500, 10, "Tell us where the game plays and who is in it."), name = f.name ? words(f.name, 40, 1, "Choose a name.") : "", { name: game, what } = PLAYS[rule.kind];
+  const rule: PlayRule = f.play, own = PLAYS[rule.kind].own, toy = rule.kind === "toy", idea = own ? words(f.idea, 1500, 20, "Tell us a bit more about your game: what happens with each move, and what people see.") : words(f.idea, 1500, 10, "Tell us where the game plays and who is in it."), name = f.name ? words(f.name, 40, 1, "Choose a name.") : "", { name: game, what } = PLAYS[rule.kind];
   const objective = `${MARK.game}
 Game: ${name || "Give it a short, original name"}
 Look: ${lookOf(f.look)}
 ${playLine(rule)}
 
-Turn the working page in this repository into one finished, original browser game, and publish it as a website. The page is a plain version of "${game}": ${what} Give it the world of the player's idea below, and draw that world with care.
+${own ? `Build the browser game that the player describes below, finished and original, and publish it as a website. Start from the working page in this repository. It shows only the plain rules "${game}": ${what} Everything else comes from the player's idea: the world, what the two moves are, and what happens on the screen. Replace scenes.js and the words of the page, and draw the game with care.` : `Turn the working page in this repository into one finished, original browser game, and publish it as a website. The page is a plain version of "${game}": ${what} Give it the world of the player's idea below, and draw that world with care.`}
 ${IDEA}
 <<<
 ${idea}
 >>>
 How it works: many people play the same round together. They have two moves, left and right. The arcade that shows this game, Do It For IMD, counts the moves, runs the rules and sends the state of the round. The game draws the state and sends the player's moves. README.md explains each field, and arcade.js already does the talking.
-- Keep engine.js and arcade.js as they are, and use them: subscribe(fn) gives the state, move("left") and move("right") send a move, and swap() opens the arcade's swap window. Never count moves, time or winners in another way. Set the kind to "${rule.kind}" and the size to ${rule.size} in the settings at the top of index.html, and remove the other four kinds from the page.
+- Keep engine.js and arcade.js as they are, and use them: subscribe(fn) gives the state, move("left") and move("right") send a move, and swap() opens the arcade's swap window. Never count moves, time or winners in another way. Set the kind to "${rule.kind}" and the size to ${rule.size} in the settings at the top of index.html, and remove the other kinds from the page.${own ? OPEN[rule.kind as keyof typeof OPEN] + NOT_IN : ""}
 - Without the arcade around it, arcade.js runs a practice round with computer players, so you can play and test everything.
-- Two big buttons for the two moves, and the left and right arrow keys, with words that fit the world. A button rests while state.ready is false. Every move is seen and heard at once, also the moves of other players in state.feed with their short names.
-- Show at all times: how the round stands, the seconds left, the number of players, and what to do now. Then show clearly who won, and if this player won (state.youWon). Between two rounds the game shows that the next one comes.
-- One small button "Swap" that calls swap(). It is hidden while state.arcade is false. The text next to it: "0.75% of each swap goes into the prize pot." The game never says that a swap wins, earns or pays.
+- ${own ? 'Two big buttons for the two moves, and the left and right arrow keys, with words that fit the idea. When the idea has only one action, show one big button and let it send "left" and "right" in turn.' : "Two big buttons for the two moves, and the left and right arrow keys, with words that fit the world."} A button rests while state.ready is false. Every move is seen and heard at once, also the moves of other players in state.feed with their short names.
+${toy ? "- Show at all times how many people play, how many moves they made (state.moves), and what to do now." : "- Show at all times: how the round stands, the seconds left, the number of players, and what to do now. Then show clearly who won, and if this player won (state.youWon). Between two rounds the game shows that the next one comes."}
+- One small button "Swap" that calls swap(). It is hidden while state.arcade is false. The text next to it: "0.75% of each swap goes into ${toy ? "the players' pot" : "the prize pot"}." The game never says that a swap wins, earns or pays.
 - It works with keyboard, mouse and touch, from 360 px wide phones to large screens, inside a frame that fills the window. Sound effects made in code, with a mute button, and nothing plays before the first click.
 Rules: one static site with relative paths and no server. No contract, no wallet code, address fields, prices, ads, tracking or network requests. The arcade shows the token amounts, so the game does not. ${ORIGINAL}
 Keep the LICENSE file. Write a README.md for this game, and add ${COVER} Before you deliver, play the built game and fix what is broken.`;

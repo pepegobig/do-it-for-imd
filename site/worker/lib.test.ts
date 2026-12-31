@@ -318,7 +318,7 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
   assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
 });
 
-import { age, ROW, rowsOf } from "../shared/rows.ts";
+import { age, placesOf, ROW, rowsOf, SPOTS } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
 test("the home page has the most played games and the new ones, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
@@ -435,13 +435,13 @@ test("a game swaps in a pool of its own, and a receipt says which one and if it 
   assert.equal(brought({ ...homeOf(COIN), fee: 0, tickSpacing: 1 }).length, 2 + 8 + 64);
 });
 
-import { COOLDOWN_MS, fresh, isPlay, LEAST_MOVES, move as moveIn, PAUSE_MS, playIn, playLine, PLAYS, type PlayKind, type PlayRule, playState, roundFor, run, type Side, until, WIN } from "../shared/hookplay.ts";
+import { COOLDOWN_MS, fresh, isPlay, LEAST_MOVES, move as moveIn, PAUSE_MS, pays, playIn, playLine, PLAYS, type PlayKind, type PlayRule, playState, roundFor, run, type Side, until, WIN } from "../shared/hookplay.ts";
 import { look, MOVES_A_DAY, owed, play, pulled, setUpPlay } from "./play.ts";
 import { playOrder, TEMPLATE } from "./orders.ts";
 const KINDS = Object.keys(PLAYS) as PlayKind[], T0 = 1_800_000_000_000;
 test("a pure hook game: the order says which one, starts from the working page, and always fits", () => {
   for (const kind of KINDS) for (const size of [0, 1, 2] as const) {
-    const rule = { kind, size, win: 50 }, { objective, repoUrl, baseCommit } = playOrder({ idea: "Cats pull on the left and dogs on the right.", name: "Cats vs Dogs", play: rule }).input as { objective: string; repoUrl: string; baseCommit: string };
+    const rule = { kind, size, win: pays(kind) ? 50 : 0 }, { objective, repoUrl, baseCommit } = playOrder({ idea: "Cats pull on the left and dogs on the right.", name: "Cats vs Dogs", play: rule }).input as { objective: string; repoUrl: string; baseCommit: string };
     assert.deepEqual(playIn(objective), rule); assert.deepEqual({ repoUrl, baseCommit }, TEMPLATE);
     assert.equal(ruleIn(objective), null); assert.equal(hookIn(objective), null); // the arcade pays by its own count, so the game cannot report anything
     assert.match(objective, /The game never says that a swap wins, earns or pays/);
@@ -463,6 +463,23 @@ test("every hook game ends by itself, and looking at it often or once gives the 
     assert.deepEqual(run(rule, often, end), run(rule, once, end)); assert.ok(once.end || run(rule, once, end).end || run(rule, once, end).start === null);
     assert.equal(run(rule, once, end - 1000).end, null);
   }
+});
+test("a hook game that the visitor describes: the order names the open rules, and the arcade still decides who wins", () => {
+  const text = (kind: PlayKind, idea = "Each press puts a cucumber behind the cat, and it jumps.") => (playOrder({ idea, play: { kind, size: 0, win: pays(kind) ? 50 : 0 } }).input as { objective: string }).objective;
+  assert.match(text("toy"), /game that the player describes below[^]*There is no winner, no loser, no clock and no end[^]*never invent a result/); assert.match(text("toy"), /^Hook game: fidget toy, quick rounds, 0 per win$/m); assert.doesNotMatch(text("toy"), /Then show clearly who won/);
+  assert.match(text("teams"), /The side with more moves when the clock runs out wins/); assert.match(text("goal"), /When both are done before the clock runs out/); assert.doesNotMatch(text("tug"), /never invent a result/);
+  for (const kind of KINDS) assert.ok(text(kind, "y".repeat(1500)).length < 7900, kind);
+  assert.throws(() => text("toy", "Jumping cat"), OrderError); assert.ok(!isPlay({ kind: "toy", size: 0, win: 50 }) && isPlay({ kind: "toy", size: 0, win: 0 }) && !isPlay({ kind: "teams", size: 0, win: 0 }));
+});
+test("the open hook games: a toy never ends and never pays, two teams count moves, and one goal needs both sides", () => {
+  const win = 50, still = { feed: [], score: { left: 0, right: 0, all: 0, last: 0, none: 0 }, holder: null };
+  const toy: PlayRule = { kind: "toy", size: 0, win: 0 }; let r = fresh(toy, 1, T0); for (let i = 0; i < 400; i++) r = moveIn(toy, roundFor(toy, r, T0 + i * 2000)!, i % 2 ? "right" : "left", T0 + i * 2000, i === 0);
+  assert.equal(r.end, null); assert.deepEqual(playState(toy, { ...still, round: r, now: T0 + 798_000 }, null, T0 + 798_000).moves, { left: 200, right: 200 }); assert.equal(run(toy, r, T0 + 840_000).no, 2); // quiet: it starts again
+  const store = table(); for (let i = 0; i < 9; i++) { const out = play(store, "g", toy, who("a"), "left", T0 + i * 2000); assert.ok(!("problem" in out) && !out.winners.length); } assert.deepEqual(look(store, "g", toy, T0 + 90_000).winners, []);
+  const teams: PlayRule = { kind: "teams", size: 0, win }, two = table(); for (let i = 0; i < 5; i++) { play(two, "g", teams, who("a"), "left", T0 + i * 2000); if (i < 4) play(two, "g", teams, who("b"), "right", T0 + i * 2000 + 500); }
+  assert.deepEqual(look(two, "g", teams, T0 + 59_000).winners, []); assert.deepEqual(look(two, "g", teams, T0 + 61_000).winners.map((w) => w.visitor), ["a"]);
+  const goal: PlayRule = { kind: "goal", size: 0, win }; let g = fresh(goal, 1, T0), n = 0; while (n < 40) g = moveIn(goal, g, "left", T0 + n++ * 1000, n === 1); assert.equal(g.end, null); const s = playState(goal, { ...still, round: g, now: T0 + 40_000 }, null, T0 + 40_000); assert.deepEqual([s.left, s.right], [1, 0]);
+  while (!g.end) g = moveIn(goal, g, "right", T0 + n++ * 1000, false); assert.equal(g.end.won, "all"); assert.equal(run(goal, moveIn(goal, fresh(goal, 1, T0), "left", T0, true), T0 + 200_000).end!.won, "none");
 });
 test("tug of war: the flag crosses the line of the team that pulls more, then there is a pause", () => {
   const rule: PlayRule = { kind: "tug", size: 0, win: 50 }; let r = fresh(rule, 1, T0), now = T0;
@@ -509,6 +526,10 @@ test("the label of games with a trading pool", () => {
   assert.deepEqual(CATALOG.filter(hooked).map((g) => g.id), ["pepes-armed"]);
   const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
   assert.ok(hooked(g)); assert.equal(ruleText(g.earn!), "50 $DOITFORIMD for a win"); assert.match(g.line, /^Tug of war\. /);
+  const fun = withMade([{ ...made, play: { kind: "toy", size: 0, win: 0 } }], { [made.job]: { given: 0, budget: 0, pool: 7 } }).find((x) => x.job === made.job)!; assert.ok(hooked(fun) && !fun.earn && fun.pool === 7); assert.match(fun.line, /^A player's own idea\. /); assert.doesNotMatch(fun.money, /win pays/);
+  // a fidget game stands in the park and not on the wall, and when the park is full the older ones hang on the wall
+  const many = withMade(Array.from({ length: SPOTS + 2 }, (_, i) => ({ ...made, job: `aaaaaaaa-0000-4000-8000-00000000001${i}`, added: `2027-01-0${i + 1}` }))), { park, wall } = placesOf(many);
+  assert.deepEqual(park.map((x) => x.added), ["2027-01-08", "2027-01-07", "2027-01-06", "2027-01-05", "2027-01-04", "2027-01-03"]); assert.equal(wall.length, many.length - SPOTS); assert.equal(wall.filter((x) => x.play).length, 2);
 });
 
 import { clock as clockOf, fileName, gameLink, type Handoff, NEIGHBOR, postToNeighbor, shortName } from "../src/recorder.ts";

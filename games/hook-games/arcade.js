@@ -30,7 +30,7 @@ else {
     const now = Date.now();
     round = run(rule, round, now);
     if (round.start !== null && !round.end) for (const b of bots) if (now > b.next) {
-      const s = playState(rule, { round, feed, score, holder, now }, null, now), good = { tug: b.i % 2 ? "right" : "left", boss: s.aim, fires: s.left <= s.right ? "left" : "right", boat: s.right > s.left ? "left" : "right", last: "left" }[rule.kind];
+      const s = playState(rule, { round, feed, score, holder, now }, null, now), good = { tug: b.i % 2 ? "right" : "left", boss: s.aim, fires: s.left <= s.right ? "left" : "right", boat: s.right > s.left ? "left" : "right", last: "left", toy: b.i % 2 ? "right" : "left", teams: b.i % 2 ? "right" : "left", goal: s.left <= s.right ? "left" : "right" }[rule.kind];
       b.next = now + 2600 + Math.random() * 2600;
       if (rule.kind === "last" && Math.random() < 0.55) continue;
       go(b.who, Math.random() < 0.72 ? good : good === "left" ? "right" : "left", now);

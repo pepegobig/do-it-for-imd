@@ -1,4 +1,4 @@
-// The plain pictures of the five games. This is the part to replace: draw the world of your own game from the same state.
+// The plain pictures of the hook games. This is the part to replace: draw the world of your own game from the same state.
 const ease = {}; // values that glide to the state
 const glide = (name, to, speed = 0.09) => (ease[name] = ease[name] === undefined ? to : ease[name] + (to - ease[name]) * speed);
 const INK = "#14202b", LEFT = "#ff8a5c", RIGHT = "#58c4dd";
@@ -72,6 +72,23 @@ const SCENES = {
     if (s.holder) { friend(g, x, y - u * 1.05 - hop, u * 0.55, s.holder === "You" ? "#ffd84d" : RIGHT, 0, t, 0); text(g, s.holder, x, y + u * 0.18, Math.max(15, u * 0.26)); }
     const cy = y - u * (s.holder ? 1.75 : 0.95) - hop; g.beginPath(); g.moveTo(x - u * 0.42, cy + u * 0.2); for (const [a, b] of [[-0.5, -0.32], [-0.22, -0.02], [0, -0.45], [0.22, -0.02], [0.5, -0.32], [0.42, 0.2]]) g.lineTo(x + a * u, cy + b * u); g.fillStyle = "#ffcf3f"; g.fill(); ball(g, x, cy - u * 0.45, u * 0.08, "#ff5d73");
     floaters(g, w, h, y - u * 0.4, w * 0.24, w * 0.76);
+  },
+  // the three open ones: only the rules, because the game itself is somebody's own idea
+  toy(g, w, h, t, s) {
+    sky(g, w, h, "#2b2350", "#c2577d"); const u = Math.min(w / 9, h / 6.5), x = w / 2, y = h * 0.42, now = performance.now() / 1000, n = s.moves.left + s.moves.right;
+    for (const m of marks) { const a = now - m.from; if (a < 0 || a > 1.6) continue; for (let i = 0; i < 9; i++) { const d = (i / 9) * 6.283 + m.x * 6, r = u * (1.1 + a * 2.2); ball(g, x + Math.cos(d) * r * 1.35, y + Math.sin(d) * r + a * a * u * 0.8, u * 0.13 * (1.7 - a), i % 2 ? "#ffd84d" : m.side === "left" ? LEFT : RIGHT); } }
+    g.save(); g.translate(x, y); g.rotate(Math.sin(t * 1.3) * 0.06 + shake * Math.sin(t * 34) * 0.12); g.scale(1 + shake * 0.16, 1 - shake * 0.14); friend(g, 0, 0, u * 1.05, "#ffd84d", Math.sin(t) * 0.2, t, 0); g.restore();
+    text(g, n === 1 ? "1 move" : `${n} moves`, x, y + u * 1.9, Math.max(16, u * 0.36)); floaters(g, w, h, y - u * 1.3, w * 0.3, w * 0.7);
+  },
+  teams(g, w, h, t, s) {
+    sky(g, w, h, "#1f3a5f", "#e0a458"); const u = Math.min(w / 9, h / 6.5), ground = h * 0.6; g.fillStyle = "#3b4a3a"; g.fillRect(0, ground, w, h);
+    for (const [side, x, color] of [["left", w * 0.32, LEFT], ["right", w * 0.68, RIGHT]]) { const tall = glide(side, s.moves[side] ? s[side] : 0.04) * u * 2.2 + u * 0.12; round(g, x - u * 0.7, ground - tall, u * 1.4, tall, u * 0.12, "#0004"); round(g, x - u * 0.62, ground - tall, u * 1.24, tall, u * 0.1, color); friend(g, x, ground - tall - u * 0.52, u * 0.42, color, side === "left" ? 0.2 : -0.2, t, side === "left" ? 0 : 2); text(g, String(s.moves[side]), x, ground + u * 0.5, Math.max(18, u * 0.42)); }
+    floaters(g, w, h, ground - u * 2.6, w * 0.32, w * 0.68);
+  },
+  goal(g, w, h, t, s) {
+    sky(g, w, h, "#12323b", "#5fa38a"); const u = Math.min(w / 9, h / 6.5), y = h * 0.6;
+    for (const [side, x, color] of [["left", w * 0.33, LEFT], ["right", w * 0.67, RIGHT]]) { const full = glide(side, s[side]), tall = u * 2.2; round(g, x - u * 0.8, y - tall, u * 1.6, tall, u * 0.22, "#fff2"); if (full > 0.01) round(g, x - u * 0.7, y - (tall - u * 0.1) * full, u * 1.4, (tall - u * 0.1) * full, u * 0.16, full > 0.995 ? "#ffd84d" : color); text(g, `${Math.round(full * 100)}%`, x, y + u * 0.5, Math.max(18, u * 0.4)); }
+    floaters(g, w, h, y - u * 2.3, w * 0.33, w * 0.67);
   },
 };
 export function draw(g, w, h, t, s, kind, most) { SCENES[kind](g, w, h, t, s, most); shake *= 0.9; }

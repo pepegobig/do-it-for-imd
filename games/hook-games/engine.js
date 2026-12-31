@@ -8,7 +8,13 @@ export const PLAYS = { // most: seconds, then the round ends
   fires: { name: "Two fires", what: "Keep two fires burning until sunrise. If one goes out, the round is lost for all.", sizes: [45, 90, 180], most: [45, 90, 180] }, // seconds
   boat: { name: "Wobbly boat", what: "Waves push the boat to one side. Balance it together until you reach the harbour.", sizes: [45, 90, 180], most: [45, 90, 180] }, // seconds
   last: { name: "Last one standing", what: "Every move takes the crown and starts the clock again. Who has it when time runs out wins.", sizes: [10, 15, 20], most: [60, 120, 240] }, // seconds on the clock
+  // the open ones, for a game that the visitor describes (the owner, 2026-12-31). The arcade only counts the moves of each side
+  toy: { name: "Fidget toy", what: "Every move does something fun. Nobody wins and nobody loses.", sizes: [0, 0, 0], most: [0, 0, 0], own: true }, // it has no end
+  teams: { name: "Two teams", what: "Two teams play against each other. The side with more moves when time runs out wins.", sizes: [0, 0, 0], most: [60, 120, 240], own: true },
+  goal: { name: "One goal", what: "Everybody works together. Both bars must be full before time runs out.", sizes: [12, 30, 60], most: [120, 240, 480], own: true }, // moves on each side
 };
+/** Only a toy pays nothing, because nobody wins. */
+export const pays = (kind ) => kind !== "toy";
 export const WIN = { most: 500, usual: 50 }; // whole DOITFORIMD for each winner
 export const COOLDOWN_MS = 2000; // between two moves of one player
 export const PAUSE_MS = 6000; // after a round
@@ -16,7 +22,7 @@ export const LEAST_MOVES = 3; // free moves that a winner made in the round
 
 export const isPlay = (v ) => {
   const r = (v ?? {}) ;
-  return typeof r.kind === "string" && Object.hasOwn(PLAYS, r.kind) && [0, 1, 2].includes(r.size ) && Number.isInteger(r.win) && r.win >= 1 && r.win <= WIN.most;
+  return typeof r.kind === "string" && Object.hasOwn(PLAYS, r.kind) && [0, 1, 2].includes(r.size ) && Number.isInteger(r.win) && (pays(r.kind ) ? r.win >= 1 && r.win <= WIN.most : r.win === 0);
 };
 /** The line in the order that the arcade reads again when the game is finished, as ruleLine in earn.ts. */
 export const playLine = (r ) => `Hook game: ${PLAYS[r.kind].name.toLowerCase()}, ${SIZES[r.size]} rounds, ${r.win} per win`;
@@ -32,7 +38,7 @@ export function playIn(objective ) {
 
 const FULL = 10, TILT = 6, OPEN_S = 8, WAVE_S = 10;
 export const fresh = (rule , no , now ) => {
-  const size = PLAYS[rule.kind].sizes[rule.size], start = { tug: [0, 0], boss: [size, 0], fires: [6, 6], boat: [0, 0], last: [0, size] }[rule.kind];
+  const size = PLAYS[rule.kind].sizes[rule.size], start = { tug: [0, 0], boss: [size, 0], fires: [6, 6], boat: [0, 0], last: [0, size], toy: [0, 0], teams: [0, 0], goal: [0, 0] }[rule.kind];
   return { no, start: null, t: now, a: start[0] , b: start[1] , p: 0, last: 0, end: null };
 };
 /** Which side is open, or where the wave comes from. Everybody can work it out, so nobody has an advantage. */
@@ -50,7 +56,8 @@ export function run(rule , was , now ) {
     if (rule.kind === "fires") { r.a -= 0.2; r.b -= 0.2; if (r.a < 0.001 || r.b < 0.001) r.end = { won: "none", at: r.t }; }
     if (rule.kind === "boat") { if (s % 3 === 0) r.a += step(r, WAVE_S) === "left" ? 1 : -1; if (Math.abs(r.a) >= TILT) r.end = { won: "none", at: r.t }; } // a wave from the left tips it to the right
     if (rule.kind === "last" && r.t - r.last >= r.b * 1000) r.end = { won: "last", at: r.t };
-    if (!r.end && s >= most) r.end = { won: { tug: r.a < 0 ? "left" : r.a > 0 ? "right" : "none", boss: "none", fires: "all", boat: "all", last: "last" }[rule.kind] , at: r.t };
+    if (rule.kind === "toy") { if (quiet) return fresh(rule, r.no + 1, now); continue; }
+    if (!r.end && s >= most) r.end = { won: { tug: r.a < 0 ? "left" : r.a > 0 ? "right" : "none", boss: "none", fires: "all", boat: "all", last: "last", toy: "none", teams: r.a > r.b ? "left" : r.b > r.a ? "right" : "none", goal: "none" }[rule.kind] , at: r.t };
   }
   return r;
 }
@@ -68,6 +75,8 @@ export function move(rule , was , side , now , first ) {
   if (rule.kind === "boss") { r.a = Math.min(size, r.a + (side === step(r, OPEN_S) ? -power : power / 2)); if (r.a < 0.001) { r.a = 0; r.end = { won: "all", at: now }; } }
   if (rule.kind === "fires") { if (left) r.a = Math.min(FULL, r.a + power); else r.b = Math.min(FULL, r.b + power); }
   if (rule.kind === "boat") { r.a += left ? -power : power; if (Math.abs(r.a) >= TILT) r.end = { won: "none", at: now }; }
+  if (rule.kind === "toy" || rule.kind === "teams") { if (left) r.a++; else r.b++; }
+  if (rule.kind === "goal") { if (left) r.a = Math.min(size, r.a + power); else r.b = Math.min(size, r.b + power); if (r.a > size - 0.001 && r.b > size - 0.001) r.end = { won: "all", at: now }; }
   if (rule.kind === "last" && !first) r.b = Math.max(4, r.b - 0.25); // the clock gets shorter
   return r;
 }
@@ -91,13 +100,15 @@ export function playState(rule , live , you , now ) {
   const s = r.start === null ? 0 : (r.t - r.start) / 1000, side = mine && mine.left + mine.right > 0 ? (mine.left >= mine.right ? "left" : "right") : null, running = r.start !== null && !r.end;
   const [left, right] = {
     tug: [share(0.5 - r.a / size / 2), share(0.5 + r.a / size / 2)], boss: [share(r.a / size), share(r.a / size)], fires: [share(r.a / FULL), share(r.b / FULL)],
-    boat: [share(-r.a / TILT), share(r.a / TILT)], last: [0, 0],
+    boat: [share(-r.a / TILT), share(r.a / TILT)], last: [0, 0], goal: [share(r.a / size), share(r.b / size)],
+    toy: [share(r.a / (r.a + r.b || 1)), share(r.b / (r.a + r.b || 1))], teams: [share(r.a / (r.a + r.b || 1)), share(r.b / (r.a + r.b || 1))],
   }[rule.kind] ;
   const won = r.end?.won ?? null;
   return {
     kind: rule.kind, phase: r.end ? "over" : running ? "running" : "waiting", round: r.no, players: r.p, ready: !r.end && now - (you?.at ?? 0) >= COOLDOWN_MS, left, right,
     aim: !running ? null : rule.kind === "boss" ? step(r, OPEN_S) : rule.kind === "boat" ? step(r, WAVE_S) : null,
-    seconds: !running ? null : Math.max(0, Math.ceil(rule.kind === "last" ? Math.min(r.b - (now - r.last) / 1000, most - s) : most - s)),
+    seconds: !running || rule.kind === "toy" ? null : Math.max(0, Math.ceil(rule.kind === "last" ? Math.min(r.b - (now - r.last) / 1000, most - s) : most - s)),
+    moves: rule.kind === "toy" || rule.kind === "teams" ? { left: r.a, right: r.b } : null,
     holder: rule.kind === "last" && r.no === live.round.no && r.start !== null ? live.holder : null, won,
     youWon: !!mine && (won === "all" ? mine.left + mine.right >= LEAST_MOVES : won === "last" ? mine.holds && r.p > 1 : won === "left" || won === "right" ? won === side && mine[won] >= LEAST_MOVES : false),
     yourSide: side, yourMoves: mine ? mine.left + mine.right : 0, score: live.score, feed: live.feed.map((f) => ({ who: f.who, side: f.side, real: !!f.real })),

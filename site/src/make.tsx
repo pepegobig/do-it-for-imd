@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { findGame, ownHost, remixable, withMade } from "../shared/catalog.ts";
 import type { Rule } from "../shared/earn.ts";
 import type { HookRule } from "../shared/hook.ts";
-import { type PlayKind, PLAYS, type PlayRule, SIZES, WIN } from "../shared/hookplay.ts";
+import { pays, type PlayKind, PLAYS, type PlayRule, SIZES, WIN } from "../shared/hookplay.ts";
 import { count, useArcade, useGames } from "./arcade.tsx";
 import { Art } from "./art.tsx";
 import { Extras, extrasFor, type ExtrasForm, extrasOrder } from "./extras.tsx";
@@ -20,23 +20,28 @@ const LOOKS = ["Surprise me", "Pixel art", "Cartoon", "Neon", "Paper cut-out", "
 /** The plain hook game in practice mode, from the page that the swarm starts with (../../games/hook-games). */
 const Preview = ({ kind, size }: { kind: PlayKind; size: number }) => <iframe key={kind} title={`Try ${PLAYS[kind].name}`} src={`${ownHost("hook-games")}/g/hook-games/?kind=${kind}&size=${size}`} loading="lazy" sandbox="allow-scripts allow-same-origin" />;
 
-/** A game that is only a v4 hook: which one, its world, how long a round is, and what a win pays. */
+/** Where a finished game goes, with a picture of the place (the owner, 2026-12-31: a visitor must know the difference). */
+const Place = ({ park }: { park: boolean }) => <img src={park ? "/place-park.webp" : "/place-wall.webp"} alt="" width={800} height={375} />;
+const OWN: [PlayKind, string][] = [["toy", "Nobody, it's just for fun"], ["teams", "The side with more moves"], ["goal", "Everybody together"]];
+/** A game that is only a v4 hook: which one or an own idea, its world, how long a round is, and what a win pays. */
 function HookForm({ rule, set, idea, name, start, setIdea }: { rule: { kind: PlayKind; size: 0 | 1 | 2; win: string }; set: (r: { kind: PlayKind; size: 0 | 1 | 2; win: string }) => void; idea: string; name: string; start: (i: [string, string]) => void; setIdea: (x: string) => void }) {
   const mine = Object.values(WORLDS).flat().some(([n, i]) => i === idea && n === name); // a start that was not changed goes when the game changes
-  const seconds = PLAYS[rule.kind].most[rule.size];
+  const seconds = PLAYS[rule.kind].most[rule.size], own = !!PLAYS[rule.kind].own, take = (kind: PlayKind) => { set({ ...rule, kind }); if (mine) start(["", ""]); };
   return (
     <>
       <fieldset className="plays"><legend>Choose the game</legend>
-        {(Object.keys(PLAYS) as PlayKind[]).map((k) => (
-          <label key={k}><input type="radio" name="play" checked={k === rule.kind} onChange={() => { set({ ...rule, kind: k }); if (mine) start(["", ""]); }} /><b>{PLAYS[k].name}</b><span>{PLAYS[k].what}</span></label>
+        {(Object.keys(PLAYS) as PlayKind[]).filter((k) => !PLAYS[k].own).map((k) => (
+          <label key={k}><input type="radio" name="play" checked={k === rule.kind} onChange={() => take(k)} /><b>{PLAYS[k].name}</b><span>{PLAYS[k].what}</span></label>
         ))}
+        <label><input type="radio" name="play" checked={own} onChange={() => take("toy")} /><b>Describe your own</b><span>Your idea, in your words. You say what each press does.</span></label>
       </fieldset>
-      <label>Its world
-        <textarea value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1500} rows={4} placeholder="Where does it play? Who is in it? What happens to the losers?" />
+      <label>{own ? "Your game" : "Its world"}
+        <textarea value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={1500} rows={own ? 6 : 4} placeholder={own ? "What happens when somebody presses the button? What do people see and hear? What changes when many people play?" : "Where does it play? Who is in it? What happens to the losers?"} />
       </label>
+      {own && <fieldset><legend>Who wins?</legend><div className="chips">{OWN.map(([k, text]) => <button key={k} type="button" aria-pressed={k === rule.kind} onClick={() => take(k)}>{text}</button>)}</div><p className="hint">{PLAYS[rule.kind].what} The arcade counts the moves of everybody{pays(rule.kind) ? " and pays the winners" : ""}.</p></fieldset>}
       <div className="chips starts"><p>No idea yet? Take one of these and change it.</p>{WORLDS[rule.kind].map((w) => <button key={w[0]} type="button" aria-pressed={w[1] === idea} onClick={() => start(w)}>{w[0]}</button>)}</div>
-      <fieldset><legend>One round</legend><div className="chips">{SIZES.map((s, i) => <button key={s} type="button" aria-pressed={i === rule.size} onClick={() => set({ ...rule, size: i as 0 | 1 | 2 })}>{s[0]!.toUpperCase() + s.slice(1)}</button>)}<span className="soft">up to {seconds < 120 ? `${seconds} seconds` : `${seconds / 60} minutes`}</span></div></fieldset>
-      <label className="earn-pays">A win pays<input type="number" inputMode="numeric" min={1} max={WIN.most} value={rule.win} onChange={(e) => set({ ...rule, win: e.target.value })} />$DOITFORIMD to each winner</label>
+      {pays(rule.kind) && <><fieldset><legend>One round</legend><div className="chips">{SIZES.map((s, i) => <button key={s} type="button" aria-pressed={i === rule.size} onClick={() => set({ ...rule, size: i as 0 | 1 | 2 })}>{s[0]!.toUpperCase() + s.slice(1)}</button>)}<span className="soft">up to {seconds < 120 ? `${seconds} seconds` : `${seconds / 60} minutes`}</span></div></fieldset>
+      <label className="earn-pays">A win pays<input type="number" inputMode="numeric" min={1} max={WIN.most} value={rule.win} onChange={(e) => set({ ...rule, win: e.target.value })} />$DOITFORIMD to each winner</label></>}
     </>
   );
 }
@@ -60,10 +65,10 @@ export function Make() {
   const turn = (to: "pure" | "own") => { setError(""); setIdea(""); setName(""); setExtras(extrasFor(undefined, true, true)); void go({ to: "/make", search: to === "pure" ? { kind: "hook" } : { hook: true }, replace: true, resetScroll: false }); };
   function order(how: typeof pay) {
     if (pure) {
-      const win = Number(rule.win || NaN);
-      if (idea.trim().length < 10) return setError("Tell us where the game plays and who is in it.");
-      if (!(Number.isInteger(win) && win >= 1 && win <= WIN.most)) return setError(`A win pays a whole number from 1 to ${WIN.most}.`);
-      return void how("game", name.trim() || PLAYS[rule.kind].name, { idea, name, look, play: { ...rule, win } });
+      const own = !!PLAYS[rule.kind].own, fun = !pays(rule.kind), win = fun ? 0 : Number(rule.win || NaN);
+      if (idea.trim().length < (own ? 20 : 10)) return setError(own ? "Tell us a bit more about your game: what happens with each move, and what people see." : "Tell us where the game plays and who is in it.");
+      if (!fun && !(Number.isInteger(win) && win >= 1 && win <= WIN.most)) return setError(`A win pays a whole number from 1 to ${WIN.most}.`);
+      return void how("game", name.trim() || (own ? "My fidget game" : PLAYS[rule.kind].name), { idea, name, look, play: { ...rule, ...(fun ? { size: 0 } : {}), win } });
     }
     if (idea.trim().length < 20) return setError("Tell us a bit more about the game: what the player does, and how a round ends.");
     const { problem, ...ticked } = extrasOrder(extras);
@@ -73,17 +78,18 @@ export function Make() {
   return (
     <>
       <header className="intro">
-        <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : v4 ? "Commission a v4hook" : "Commission a game"}</h1>
-        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : v4 ? "A game where real swaps do something. The IMD swarm builds it, we open its pool, and you play it here." : "Say what you want to play. The IMD swarm builds it, and you play it here."}</p>
+        <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : pure ? "Commission a fidget game" : v4 ? "Commission a game with a v4 hook" : "Commission a game"}</h1>
+        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : pure ? "A small game for the fidget park, where the presses make real v4 hook swaps. The IMD swarm builds it, and it gets its own stand." : v4 ? "A full game for the wall of games, where real swaps do something. The IMD swarm builds it, and we open its pool." : "Say what you want to play. The IMD swarm builds it, and it hangs on the wall of games."}</p>
       </header>
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="order">
           <div className="sheet">
             {level ? of ? <GameLevel key={of} of={of} game={grows?.name ?? "this game"} orders={orders} /> : <LevelOrder orders={orders} /> : <>
-            {v4 && <fieldset className="switch"><legend className="sr">What do you make?</legend>
-              <label><input type="radio" name="what" checked={pure} onChange={() => turn("pure")} /><b>Swaps are the moves</b><span>Tug of war, a boss fight and more</span></label>
-              <label><input type="radio" name="what" checked={!pure} onChange={() => turn("own")} /><b>Your own game</b><span>With a v4 hook in it</span></label>
+            {v4 && <fieldset className="switch"><legend>Where should your game be?</legend>
+              <label><input type="radio" name="what" checked={pure} onChange={() => turn("pure")} /><Place park /><b>For the fidget park</b><span>A small game with one or two buttons that everybody plays together. The presses make real swaps. It stands in the park.</span></label>
+              <label><input type="radio" name="what" checked={!pure} onChange={() => turn("own")} /><Place park={false} /><b>For the wall of games</b><span>A full game that people open and play, with a spot where they swap. It hangs on the wall.</span></label>
             </fieldset>}
+            {!v4 && <div className="goes"><Place park={false} /><p><b>This game hangs on the wall of games.</b> Do you want a small game for the fidget park, where the presses make real swaps? <Link to="/make" search={{ kind: "hook" }}>Commission a fidget game</Link></p></div>}
             {pure ? <HookForm rule={rule} set={(x) => { setRule(x); setError(""); }} idea={idea} name={name} start={start} setIdea={(x) => { setIdea(x); setError(""); }} /> : <>
             <label>Your idea
               <textarea value={idea} onChange={(e) => { setIdea(e.target.value); setError(""); }} maxLength={1500} rows={6} placeholder="What does the player do? How does a round end? What is different in each level?" />
@@ -98,10 +104,10 @@ export function Make() {
           </div>
           <ol className="steps">
             {level ? <LevelSteps game={of ? grows?.name ?? "the game" : undefined} /> : <>
-              {pure && <li className="try"><h3>Try it</h3><Preview kind={rule.kind} size={rule.size} /><p>This is the plain version with computer players. The swarm gives it your world.</p></li>}
+              {pure && <li className="try"><h3>Try it</h3><Preview kind={rule.kind} size={rule.size} /><p>{PLAYS[rule.kind].own ? "This shows only the plain rules, with computer players. The swarm builds the game that you describe." : "This is the plain version with computer players. The swarm gives it your world."}</p></li>}
               <li><h3>One agent builds it</h3><p>A second agent plays and reviews it. You get a page to watch the progress. Usually it takes 45 minutes to 2 hours.</p></li>
-              <li><h3>It joins the arcade</h3><p>Your game gets its own link and shows up in the list of games by itself.</p></li>
-              {pure ? <li><h3>Free for players</h3><p>Every move is free. The donations make one real swap for all free moves together, in the pool of your game. Winners who play for free get $DOITFORIMD.</p></li>
+              {pure ? <li><h3>It stands in the fidget park</h3><p>Your game gets its own stand in the park by itself, and its own link. It is not on the wall of games.</p></li> : <li><h3>It hangs on the wall of games</h3><p>Your game goes up on the wall by itself, first in the row of new games, and gets its own link.</p></li>}
+              {pure ? <li><h3>Free for players</h3><p>Every move is free. The donations make one real swap for all free moves together, in the pool of your game.{pays(rule.kind) && " Winners who play for free get $DOITFORIMD."}</p></li>
                 : extras.hook ? <li><h3>We open its pool</h3><p>Your game gets its own pool in our audited contract on Ethereum. You need no coins and no wallet for that.</p></li>
                 : <li><h3>Others keep it growing</h3><p>Its levels are files, so anybody can order a new level for your game.</p></li>}
               <li><h3>Good to know</h3><p>Your idea and the game are public and open source. If you pay {ORDER_PRICE} IMD yourself, it goes straight to IMD, and IMD does not refund a build that fails.</p></li>

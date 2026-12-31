@@ -4,7 +4,7 @@ import { CODE } from "./code.ts";
 import { BUILT } from "./dates.ts";
 import { OWN_RULES, ruleText } from "./earn.ts";
 import type { HookRule, Swaps } from "./hook.ts";
-import { PLAYS, type PlayRule } from "./hookplay.ts";
+import { pays, PLAYS, type PlayRule } from "./hookplay.ts";
 import type { Made, Season, State } from "./types.ts";
 
 export interface Game {
@@ -164,15 +164,17 @@ export const findGame = (id: unknown) => CATALOG.find((g) => g.id === id);
 /** The catalog with the visitor games behind the first four, newest first. */
 export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
   const fresh = made.filter((m) => !CATALOG.some((g) => g.job === m.job)).map((m): Game => ({
-    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.play ? `${PLAYS[m.play.kind].name}. ${PLAYS[m.play.kind].what}` : m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : "A player's idea, built by the IMD swarm.",
-    controls: m.play ? "Two buttons, or the left and right arrow keys." : "Follow the keys shown in the game.", money: m.play ? `Free to play, because the donations make the swaps. A win pays ${m.play.win} $DOITFORIMD, while the pot lasts.` : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.play ? { play: m.play, earn: { coin: 0, task: m.play.win, says: `${m.play.win} $DOITFORIMD for a win` } } : m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}), ...(m.levels ? { levels: m.levels, more: m.more ?? 0 } : {}),
+    id: m.job, job: m.job, kind: "made", name: m.name, added: m.added, line: m.play ? `${PLAYS[m.play.kind].own ? "A player's own idea" : PLAYS[m.play.kind].name}. ${PLAYS[m.play.kind].what}` : m.kind === "remix" ? `A player's remix${m.of ? ` of ${m.of}` : ""}, built by the IMD swarm.` : "A player's idea, built by the IMD swarm.",
+    controls: m.play ? "Two buttons, or the left and right arrow keys." : "Follow the keys shown in the game.", money: m.play ? `Free to play, because the donations make the swaps.${pays(m.play.kind) ? ` A win pays ${m.play.win} $DOITFORIMD, while the pot lasts.` : ""}` : m.earn ? `Play to earn: ${ruleText(m.earn)}, while the pot lasts.${m.hook ? " You can swap in it with your own coins, and nobody pays to win." : ""}` : "Free to play. No wallet needed.", ...(m.play ? { play: m.play, ...(pays(m.play.kind) ? { earn: { coin: 0, task: m.play.win, says: `${m.play.win} $DOITFORIMD for a win` } } : {}) } : m.earn ? { earn: m.earn } : {}), ...(m.hook ? { hook: m.hook } : {}), ...(m.levels ? { levels: m.levels, more: m.more ?? 0 } : {}),
     source: m.source ?? "https://github.com/identity-md-launches", ...(m.cover ? { art: `${MADE_HOST}/made/${m.job}/cover.webp` } : {}),
   }));
   const all = [...CATALOG.slice(0, 4), ...fresh, ...CATALOG.slice(4)];
-  return all.map((g) => { const p = pots[g.id]; return g.earn && p ? { ...g, earn: { ...g.earn, given: p.given, budget: p.budget, ...(p.king ? { king: p.king } : {}) }, ...(p.pool ? { pool: p.pool } : {}), ...(p.swaps ? { swaps: p.swaps } : {}) } : g; });
+  return all.map((g) => { const p = pots[g.id]; return (g.earn || g.play) && p ? { ...g, ...(g.earn ? { earn: { ...g.earn, given: p.given, budget: p.budget, ...(p.king ? { king: p.king } : {}) } } : {}), ...(p.pool ? { pool: p.pool } : {}), ...(p.swaps ? { swaps: p.swaps } : {}) } : g; });
 }
 /** Games with a trading pool of their own (the owner, 2026-12-25: they have a label like play to earn games). */
 export const hooked = (g: Game) => !!(g.pool || g.hook || g.play);
+/** A fidget game stands in the fidget park. All other games hang on the wall of games (the owner, 2026-12-31). */
+export const inPark = (g: Game) => !!g.play;
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). */
 export const remixable = (g: Game) => !g.closed && (g.kind === "ours" || g.kind === "guest" || g.kind === "made" || !!g.code);
 /** Games where earning makes no sense, so their picture has no "Remix, make play to earn" (the owner, 2026-12-25: leave out what does not fit). */
@@ -184,7 +186,7 @@ const NO_EARNING = [
   "squeek-tales", // a story to read
 ];
 /** A game that does not pay yet, and that a remix can make play to earn. */
-export const canEarn = (g: Game) => !g.earn && remixable(g) && !NO_EARNING.includes(g.id);
+export const canEarn = (g: Game) => !g.earn && !g.play && remixable(g) && !NO_EARNING.includes(g.id);
 export const nextGame = (games: Game[], id: string) => games[(games.findIndex((g) => g.id === id) + 1) % games.length]!;
 export const frameUrl = (g: Game) =>
   g.kind === "ours" ? `${ownHost(g.id)}/g/${g.id}/` : g.kind === "guest" ? `${PLAY_HOST}/${g.id}/`
