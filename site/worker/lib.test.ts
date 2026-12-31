@@ -318,7 +318,7 @@ test("prizes leave enough DOITFORIMD for the free button", () => {
   assert.deepEqual(missing("prize", held(5_000n, 100_000n), per), { coin: "DOITFORIMD", soon: true });
 });
 
-import { age, placesOf, ROW, rowsOf, SPOTS } from "../shared/rows.ts";
+import { age, ROW, rowsOf } from "../shared/rows.ts";
 import { BUILT } from "../shared/dates.ts";
 test("the home page has the most played games and the new ones, and every game is on it", () => {
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
@@ -527,9 +527,6 @@ test("the label of games with a trading pool", () => {
   const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
   assert.ok(hooked(g)); assert.equal(ruleText(g.earn!), "50 $DOITFORIMD for a win"); assert.match(g.line, /^Tug of war\. /);
   const fun = withMade([{ ...made, play: { kind: "toy", size: 0, win: 0 } }], { [made.job]: { given: 0, budget: 0, pool: 7 } }).find((x) => x.job === made.job)!; assert.ok(hooked(fun) && !fun.earn && fun.pool === 7); assert.match(fun.line, /^A player's own idea\. /); assert.doesNotMatch(fun.money, /win pays/);
-  // a fidget game stands in the park and not on the wall, and when the park is full the older ones hang on the wall
-  const many = withMade(Array.from({ length: SPOTS + 2 }, (_, i) => ({ ...made, job: `aaaaaaaa-0000-4000-8000-00000000001${i}`, added: `2027-01-0${i + 1}` }))), { park, wall } = placesOf(many);
-  assert.deepEqual(park.map((x) => x.added), ["2027-01-08", "2027-01-07", "2027-01-06", "2027-01-05", "2027-01-04", "2027-01-03"]); assert.equal(wall.length, many.length - SPOTS); assert.equal(wall.filter((x) => x.play).length, 2);
 });
 
 import { clock as clockOf, fileName, gameLink, type Handoff, NEIGHBOR, postToNeighbor, shortName } from "../src/recorder.ts";

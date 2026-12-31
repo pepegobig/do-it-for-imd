@@ -173,8 +173,6 @@ export function withMade(made: Made[], pots: State["pots"] = {}): Game[] {
 }
 /** Games with a trading pool of their own (the owner, 2026-12-25: they have a label like play to earn games). */
 export const hooked = (g: Game) => !!(g.pool || g.hook || g.play);
-/** A fidget game stands in the fidget park. All other games hang on the wall of games (the owner, 2026-12-31). */
-export const inPark = (g: Game) => !!g.play;
 /** Every game whose code we can read can be remixed (the owner, 2026-12-25). */
 export const remixable = (g: Game) => !g.closed && (g.kind === "ours" || g.kind === "guest" || g.kind === "made" || !!g.code);
 /** Games where earning makes no sense, so their picture has no "Remix, make play to earn" (the owner, 2026-12-25: leave out what does not fit). */

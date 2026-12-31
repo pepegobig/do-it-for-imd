@@ -79,14 +79,14 @@ export function Make() {
     <>
       <header className="intro">
         <h1>{level ? `Make a level for ${of ? grows?.name ?? "this game" : "Feed Squeek"}` : pure ? "Commission a fidget game" : "Commission a game"}</h1>
-        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : pure ? "A small game for the fidget park, where the presses make real v4 hook swaps. The IMD swarm builds it, and it gets its own stand." : "Say what you want to play. The IMD swarm builds it, and it hangs on the wall of games."}</p>
+        <p>{level ? of ? "Say what the level is like. The IMD swarm builds it, and everybody can play it in the game." : "Describe a room and choose the weapon. The IMD swarm builds the level." : pure ? "A small game for the fidget park, where the presses make real v4 hook swaps. The IMD swarm builds it, and you play it here." : "Say what you want to play. The IMD swarm builds it, and it hangs on the wall of games."}</p>
       </header>
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <div className="order">
           <div className="sheet">
             {level ? of ? <GameLevel key={of} of={of} game={grows?.name ?? "this game"} orders={orders} /> : <LevelOrder orders={orders} /> : <>
             {v4 && <fieldset className="switch"><legend>Where should your game be?</legend>
-              <label><input type="radio" name="what" checked={pure} onChange={() => turn("pure")} /><Place park /><b>For the fidget park</b><span>A small game with one or two buttons that everybody plays together. The presses make real swaps. It stands in the park.</span></label>
+              <label><input type="radio" name="what" checked={pure} onChange={() => turn("pure")} /><Place park /><b>For the fidget park</b><span>A small game with one or two buttons that everybody plays together. The presses make real swaps.</span></label>
               <label><input type="radio" name="what" checked={!pure} onChange={() => turn("own")} /><Place park={false} /><b>For the wall of games</b><span>A full game that people open and play. You can add a spot where they swap. It hangs on the wall.</span></label>
             </fieldset>}
             {!v4 && <div className="goes"><Place park={false} /><p><b>This game hangs on the wall of games.</b> Do you want a small game for the fidget park, where the presses make real swaps? <Link to="/make" search={{ kind: "hook" }}>Commission a fidget game</Link></p></div>}
@@ -106,7 +106,7 @@ export function Make() {
             {level ? <LevelSteps game={of ? grows?.name ?? "the game" : undefined} /> : <>
               {pure && <li className="try"><h3>Try it</h3><Preview kind={rule.kind} size={rule.size} /><p>{PLAYS[rule.kind].own ? "This shows only the plain rules, with computer players. The swarm builds the game that you describe." : "This is the plain version with computer players. The swarm gives it your world."}</p></li>}
               <li><h3>One agent builds it</h3><p>A second agent plays and reviews it. You get a page to watch the progress. Usually it takes 45 minutes to 2 hours.</p></li>
-              {pure ? <li><h3>It stands in the fidget park</h3><p>Your game gets its own stand in the park by itself, and its own link. It is not on the wall of games.</p></li> : <li><h3>It hangs on the wall of games</h3><p>Your game goes up on the wall by itself, first in the row of new games, and gets its own link.</p></li>}
+              {pure ? <li><h3>It is made for the fidget park</h3><p>We are still building the place for it there. Until then your game hangs on the wall of games, and it has its own link.</p></li> : <li><h3>It hangs on the wall of games</h3><p>Your game goes up on the wall by itself, first in the row of new games, and gets its own link.</p></li>}
               {pure ? <li><h3>Free for players</h3><p>Every move is free. The donations make one real swap for all free moves together, in the pool of your game.{pays(rule.kind) && " Winners who play for free get $DOITFORIMD."}</p></li>
                 : extras.hook ? <li><h3>We open its pool</h3><p>Your game gets its own pool in our audited contract on Ethereum. You need no coins and no wallet for that.</p></li>
                 : <li><h3>Others keep it growing</h3><p>Its levels are files, so anybody can order a new level for your game.</p></li>}

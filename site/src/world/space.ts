@@ -10,7 +10,6 @@ import { around, DOOR, Entrance, Hall, inward, MID, prop, R } from "./room.ts";
 import { board, bulbs, canvas, DISPLAY, fit, HAND, type Paint, round, TEXT } from "./signs.ts";
 import { Slot } from "./slot.ts";
 import { Sound } from "./sound.ts";
-import { type Booth, booths, madeByYou } from "./stand.ts";
 import { Surf, VIEW } from "./surf.ts";
 import { type Tile, Wall } from "./wall.ts";
 
@@ -31,7 +30,7 @@ const LABEL: Record<Spot, string> = { door: "Turn the knob", table: "Hit the bal
 const BODY = 0.34; // how wide he is, from his middle
 export class Space {
   private renderer: THREE.WebGLRenderer; private scene = new THREE.Scene(); private camera = new THREE.PerspectiveCamera(40, 1, 0.16, 140); private lens: Lens; private mirror = new Mirror(); private told: Told; private calm: boolean; readonly sound = new Sound(); private el: HTMLCanvasElement;
-  private parts: Parts = {}; private pepe!: Pepe; private entrance!: Entrance; private hall: Hall | null = null; private wall: Wall | null = null; private table: Table | null = null; private spinner: Spinner | null = null; private gong: Gong | null = null; private surf: Surf | null = null; private slot: Slot | null = null; private booths: Booth[] = []; private potSign: Paint = canvas(1024, 768); private kingSign: Paint = canvas(1024, 600); private runs: ((t: number) => void)[] = []; private places: Place[] = []; private blocks: [number, number, number][] = [];
+  private parts: Parts = {}; private pepe!: Pepe; private entrance!: Entrance; private hall: Hall | null = null; private wall: Wall | null = null; private table: Table | null = null; private spinner: Spinner | null = null; private gong: Gong | null = null; private surf: Surf | null = null; private slot: Slot | null = null; private potSign: Paint = canvas(1024, 768); private kingSign: Paint = canvas(1024, 600); private runs: ((t: number) => void)[] = []; private places: Place[] = []; private blocks: [number, number, number][] = [];
   private spot: THREE.SpotLight; private sun: THREE.HemisphereLight; private t = 0; private last = 0; private frame = 0; private raf = 0; private dead = false; private low: boolean;
   private mode: "door" | "walk" | "in" = "door"; private walked = 0; private at = new THREE.Vector3(-0.34, 0, 3.4); private heading = 0; private target: THREE.Vector3 | null = null; private then: (() => void) | null = null; private face: number | null = null; private keys = new Set<string>(); private yaw = 0; private pitch = 0.14; private wantYaw: number | null = null; private far = 4.7; private drag: { x: number; y: number; id: number; moved: number } | null = null; private mouse = new THREE.Vector2(0, 0); private seen = false; private pointer = { x: 0, y: 0, on: false }; private over: Place | Tile | null = null; private look: { deg: number; y: number; big: boolean; k: number } | null = null; private pos = new THREE.Vector3(); private aim = new THREE.Vector3(); private near: Spot | null = null; private lookBack = 5; private foot = 0; private hello = 0;
   private scale = 1; private spent = 0; private frames = 0; private quality = 2; private hallReady: Promise<void> | null = null; private lights: { l: THREE.PointLight; power: number }[] = []; private numbers: Numbers | null = null; private flash = 0;
@@ -51,7 +50,7 @@ export class Space {
   private outside: THREE.Object3D[] = [];
   get ready() { return !!this.hall; }
   /** Builds the hall and everything in it, while the visitor still looks at the door. */
-  furnish(rows: { top: Tile[]; fresh: Tile[]; all: Tile[]; park: Tile[] }) {
+  furnish(rows: { top: Tile[]; fresh: Tile[]; all: Tile[] }) {
     return (this.hallReady ??= (async () => {
       while (!this.entrance && !this.dead) await new Promise((ok) => setTimeout(ok, 40)); // the two at the table are made of the same parts as he is
       await document.fonts.load(`40px ${DISPLAY}`).catch(() => {}); await Promise.all([document.fonts.load(`40px ${HAND}`), document.fonts.load(`600 40px ${TEXT}`)]).catch(() => {});
@@ -70,13 +69,12 @@ export class Space {
         const l = bulbs(3.44, 2.07, 1.15 + 1.93 / 2, color); b.root.add(l.mesh); this.runs.push(l.run); at(b.root, x, z, turn); add(b.root); const aside = id === "hook" ? -0.95 : 0; place(id, [b.face], front(b.root, 2.4, aside), front(b.root, 0, aside)); return b; }; // a mast of the light strings would stand in front of the pink sign
       marquee("game", ["Commission", "a game"], 7.6, -13.4, -0.5, 0xffd27a, "#1a1206", "#ffb64d", "play to earn, built by the swarm"); marquee("hook", ["Commission", "fidget game"], -4.3, -24, 0.14, 0xff9cc8, "#1d0714", "#ff6fa8", "v4hook swap game");
       const kings = board(4.6, 2.7, 1.1, this.kingSign, { lit: 0.8, back: 0x2a2d33 }); kings.root.position.copy(around(-3, 15.6)); kings.root.rotation.y = inward(-3); add(kings.root); place("kings", [kings.face], front(kings.root, 2.8), kings.root.position, 3.4);
-      add(madeByYou()); this.booths = booths(rows.park); for (const b of this.booths) { add(b.root); if (!b.tile) place("hook", b.hit, b.stand, b.root.position, 2.4); }
-      this.blocks = [...this.booths.map((b) => b.block), [-9.7, -16.4, 1.75], [-4.7, -16.2, 0.65], [-8.3, -31.2, 1.35], [-13.4, -30.2, 1.5], [3.5, -11.6, 0.8], [7.6, -13.4, 0.95], [-4.3, -24, 0.95], [kings.root.position.x, kings.root.position.z, 1.4], [-3.2, -9.5, 0.3], [-3.2, -18.5, 0.3], [-3.2, -27.5, 0.3]];
+      this.blocks = [[-9.7, -16.4, 1.75], [-4.7, -16.2, 0.65], [-8.3, -31.2, 1.35], [-13.4, -30.2, 1.5], [3.5, -11.6, 0.8], [7.6, -13.4, 0.95], [-4.3, -24, 0.95], [kings.root.position.x, kings.root.position.z, 1.4], [-3.2, -9.5, 0.3], [-3.2, -18.5, 0.3], [-3.2, -27.5, 0.3]];
       // light: the wall shines into the room, and the park has warm lamps
-      for (const [deg, r] of [[45, 13], [98, 13]] as const) { const l = new THREE.PointLight(0xbcd2ff, 95, 24, 1.7); l.position.copy(around(deg, r, 4.6)); add(l); } for (const [x, z, p] of [[-10.6, -12, 135], [-9, -24, 110]] as const) { const l = new THREE.PointLight(0xffd6a4, p, 21, 1.65); l.position.set(x, 5, z); add(l); }
+      for (const [deg, r] of [[45, 13], [98, 13]] as const) { const l = new THREE.PointLight(0xbcd2ff, 95, 24, 1.7); l.position.copy(around(deg, r, 4.6)); add(l); } for (const [x, z, p] of [[-10.4, -14.4, 120], [-9, -24, 110]] as const) { const l = new THREE.PointLight(0xffd6a4, p, 21, 1.65); l.position.set(x, 5, z); add(l); }
       const furniture = async () => { const [lamp, bench, box, radio, ball, gnome] = await Promise.all([prop("street_lamp_01", !this.low), prop("painted_wooden_bench"), prop("planter_box_02"), prop("boombox"), prop("football"), prop("garden_gnome")]); if (this.dead) return; const put = (o: THREE.Object3D, x: number, z: number, turn = 0, s = 1, y = 0.05) => { const q = o.clone(); q.position.set(x, y, z); q.rotation.y = turn; q.scale.setScalar(s); add(q); return q; };
         for (const [x, z, a] of [[-14.3, -13.6, 1.2], [-10.9, -32.9, 0.2], [-6.3, -27.4, 0.4]] as const) { put(lamp, x, z, a, 0.98); const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3.8, 1.8) })); b.position.set(x, 3.55, z); b.visible = false; add(b); this.blocks.push([x, z, 0.35]); }
-        put(bench, -14.9, -16.9, -2.5, 1.15); put(box, -4.3, -5.6, 0.2, 1.1); put(box, -17.3, -15.8, 1.4, 1.1); put(radio, -15.3, -16.6, 0.7, 0.85, 0.55); put(ball, -6.4, -17.4, 0.5, 1); put(gnome, -4.2, -26.6, 0.9, 1.5); this.blocks.push([-14.9, -16.9, 0.8]); };
+        put(bench, -14.9, -16.9, -2.5, 1.15); put(box, -4.3, -5.6, 0.2, 1.1); put(box, -10.7, -6.2, 0.6, 1.1); put(box, -17.3, -15.8, 1.4, 1.1); put(radio, -15.3, -16.6, 0.7, 0.85, 0.55); put(ball, -6.4, -17.4, 0.5, 1); put(gnome, -4.2, -26.6, 0.9, 1.5); this.blocks.push([-14.9, -16.9, 0.8]); };
       await Promise.race([furniture().catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]); if (this.dead) return;
       // The lamps belong to the whole scene from now on, but they are dark until he walks in. So their number never changes, and no shader has to be made again.
       hall.root.updateMatrixWorld(true); const lamps: THREE.PointLight[] = []; hall.root.traverse((o) => { if (o instanceof THREE.PointLight) lamps.push(o); }); for (const l of lamps) { this.lights.push({ l, power: l.intensity }); l.intensity = 0; this.scene.attach(l); }
@@ -113,9 +111,9 @@ export class Space {
   play(what: "table" | "sign" | "gong" | "wave" | "slot") { if (what === "table") this.table?.swing(); if (what === "sign") { this.spinner?.push(); this.sound.whoosh(); } if (what === "gong") this.gong?.hitIt(); if (what === "wave") { this.surf?.send(); this.pepe.cheer = 0.8; this.pepe.jump(); this.sound.whoosh(); } if (what === "slot") this.slot?.pull(); this.pepe.swing(); }
   cheer() { this.pepe.cheer = 1; this.pepe.jump(); this.sound.good(); }
   /** Walks to a place and looks at it. */
-  visit(where: Spot | Place, act = false) { const p = typeof where === "string" ? this.places.find((q) => q.id === where) : where, id = p?.id; if (!p || this.mode !== "in") return; this.leave(); this.told.pick(null); const go = p.face.clone().sub(p.stand), yaw = Math.atan2(-go.x, -go.z); this.walk(p.stand.clone(), () => { this.face = yaw; if (act) this.told.act(p.id); }); this.wantYaw = yaw; if (id === "games") { this.pitch = -0.17; this.far = Math.max(this.far, 6.2); } else if (id === "wave") { this.pitch = -0.13; this.far = 4.6; } else if (id === "slot") { this.pitch = -0.02; this.far = Math.max(this.far, 5.2); } else if (this.pitch < 0) this.pitch = 0.14; }
+  visit(id: Spot, act = false) { const p = this.places.find((q) => q.id === id); if (!p || this.mode !== "in") return; this.leave(); this.told.pick(null); const go = p.face.clone().sub(p.stand), yaw = Math.atan2(-go.x, -go.z); this.walk(p.stand.clone(), () => { this.face = yaw; if (act) this.told.act(id); }); this.wantYaw = yaw; if (id === "games") { this.pitch = -0.17; this.far = Math.max(this.far, 6.2); } else if (id === "wave") { this.pitch = -0.13; this.far = 4.6; } else if (id === "slot") { this.pitch = -0.02; this.far = Math.max(this.far, 5.2); } else if (this.pitch < 0) this.pitch = 0.14; }
   leave() { this.look = null; if (this.wall) this.wall.hover = null; }
-  show(tile: Tile) { const b = this.booths.find((q) => q.tile === tile); if (b) { this.leave(); this.sound.soft(); const go = b.root.position.clone().sub(b.stand), yaw = Math.atan2(-go.x, -go.z); this.walk(b.stand.clone(), () => { this.face = yaw; }); this.wantYaw = yaw; return; } const p = this.wall?.place(tile); if (!p) return; this.look = { ...p, k: 0 }; this.wall!.hover = tile; this.sound.soft(); this.walk(around(p.deg, R - 7.5), () => { this.face = -p.deg * D; }); }
+  show(tile: Tile) { const p = this.wall?.place(tile); if (!p) return; this.look = { ...p, k: 0 }; this.wall!.hover = tile; this.sound.soft(); this.walk(around(p.deg, R - 7.5), () => { this.face = -p.deg * D; }); }
   private walk(to: THREE.Vector3, then: (() => void) | null = null) { this.target = this.free(to.setY(0)); this.then = then; this.face = null; this.closest = 1e9; this.stuck = 0; }
   /** The nearest place where he can stand. A goal inside a table or a post would let him walk on the spot. */
   private free(p: THREE.Vector3) { const away = (x: number, z: number, least: number) => { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < least) { const k = d > 0.01 ? least / d : 0; p.set(k ? x + dx * k : x, 0, k ? z + dz * k : z + least); } }; for (let i = 0; i < 3; i++) for (const [x, z, r] of this.blocks) away(x, z, r + BODY + 0.05); const dx = p.x - MID.x, dz = p.z - MID.z, d = Math.hypot(dx, dz), most = R - 1.75; if (d > most) p.set(MID.x + (dx / d) * most, 0, MID.z + (dz / d) * most); p.z = Math.min(-1.55, p.z); return p; }
@@ -135,14 +133,13 @@ export class Space {
   private under(x: number, y: number): Place | Tile | THREE.Vector3 | null {
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); this.ray.layers.enableAll(); let best: { d: number; what: Place | Tile } | null = null;
     for (const p of this.places) { if ((p.id === "door") !== (this.mode === "door") || !p.hit.length) continue; const h = this.ray.intersectObjects(p.hit, false)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, what: p }; }
-    if (this.mode === "in") for (const b of this.booths) { const h = b.tile && this.ray.intersectObjects(b.hit, false)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, what: b.tile! }; }
     if (this.mode === "in" && this.wall) for (const m of this.wall.hit) { const h = this.ray.intersectObject(m, false)[0], t = h && this.wall.tile(h); if (t && (!best || h!.distance < best.d)) best = { d: h!.distance, what: t }; }
     if (best) return best.what; if (this.mode !== "in") return null; const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) && p.distanceTo(MID) < R - 1 ? p : null;
   }
   private tap(x: number, y: number) {
     const w = this.under(x, y); if (!w) return void (this.look && (this.leave(), this.told.pick(null)));
     if (w instanceof THREE.Vector3) { this.leave(); this.told.pick(null); this.wantYaw = null; return this.walk(w); } if ("name" in w) { this.show(w); return this.told.pick(w); }
-    if (w.id === "door") return this.told.act("door"); if (this.at.distanceTo(w.stand) < 1.7) { const go = w.face.clone().sub(this.at); this.face = Math.atan2(-go.x, -go.z); return this.told.act(w.id); } this.visit(w, true);
+    if (w.id === "door") return this.told.act("door"); if (this.at.distanceTo(w.stand) < 1.7) { const go = w.face.clone().sub(this.at); this.face = Math.atan2(-go.x, -go.z); return this.told.act(w.id); } this.visit(w.id, true);
   }
 
   // The clock
