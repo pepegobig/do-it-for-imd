@@ -21,8 +21,8 @@ import type { Tile } from "./world/wall.ts";
 const drawable = () => { try { const c = document.createElement("canvas"), g = c.getContext("webgl2", { failIfMajorPerformanceCaveat: !/^#(room|test)$/.test(location.hash) }) as WebGL2RenderingContext | null, soft = !location.hash && /swiftshader|llvmpipe|software|basic render/i.test(String(g?.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? 7937))); g?.getExtension("WEBGL_lose_context")?.loseContext(); return !!g && !soft; } catch { return false; } };
 let been = false; // somebody who comes back from a game is still in the hall. A fresh page starts at the door
 const tileOf = (g: Game, state: State | undefined, note: string): Tile => ({ id: g.id, name: g.name, art: g.art ?? null, note, king: g.earn?.king ? called(g.earn.king) : null, tokens: g.earn?.king?.tokens.toLocaleString("en-US") ?? "", earn: !!g.earn, hook: hooked(g), star: g.id === FEATURED });
-const NEAR: Partial<Record<Spot, string>> = { table: "Hit the ball", sign: "Spin the sign", gong: "Hit the gong", wave: "Send Adam surfing", slot: "Pull the lever", pot: "Donate", game: "Commission a game", hook: "Commission fidget game", kings: "See the leaderboard" };
-const WALKS: [Spot, string][] = [["games", "Games"], ["table", "Ping-pong"], ["sign", "Spin"], ["gong", "Gong"], ["wave", "Surf"], ["slot", "Slots"], ["pot", "Pot"]]; // the two commissions have their signs in the room, and need no button here (the owner, 2026-12-31)
+const NEAR: Partial<Record<Spot, string>> = { table: "Hit the ball", sign: "Spin the sign", gong: "Hit the gong", wave: "Send Adam surfing", slot: "Pull the lever", van: "Climb into the van", pot: "Donate", game: "Commission a game", hook: "Commission fidget game", kings: "See the leaderboard" };
+const WALKS: [Spot, string][] = [["games", "Games"], ["table", "Ping-pong"], ["sign", "Spin"], ["gong", "Gong"], ["wave", "Surf"], ["slot", "Slots"], ["van", "Cinema"], ["pot", "Pot"]]; // the two commissions have their signs in the room, and need no button here (the owner, 2026-12-31)
 const STARTS: Record<"hit" | Toy, string> = { hit: "Nice hit! The ball flies until Ethereum confirms the swap.", door: "You turned the knob. That is a real swap, and Ethereum confirms it now.", sign: "Wheee! It spins until Ethereum confirms your swap.", gong: "Goooong! It rings until Ethereum confirms your swap.", wave: "Cowabunga! Adam rides until Ethereum confirms your swap.", slot: "Here we go! The last wheel spins until Ethereum confirms your swap." };
 interface News { id: number; text: string; link: string; busy: boolean }
 
@@ -34,7 +34,7 @@ export function World() {
 function Room({ fail }: { fail: () => void }) {
   const state = useArcade(), games = useGames(), rally = useRally(), client = useQueryClient(), go = useNavigate();
   const canvas = useRef<HTMLCanvasElement>(null), bubble = useRef<HTMLParagraphElement>(null), space = useRef<Space | null>(null), pot = useRef<HTMLDialogElement>(null), swap = useRef<HTMLDialogElement>(null), label = useRef<HTMLSpanElement>(null), lines = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(new Set<string>()), filled = useRef(false);
-  const [phase, setPhase] = useState<"load" | "door" | "walk" | "in">("load"), [picked, setPicked] = useState<Tile | null>(null), [near, setNear] = useState<Spot | null>(null), [news, setNews] = useState<News[]>([]), [gold, setGold] = useState(golden), [quiet, setQuiet] = useState(false), [slow, setSlow] = useState(false), [note, setNote] = useState(""), [hint, setHint] = useState(false), [made, setMade] = useState(false); // made: the space is there and can be furnished
+  const [phase, setPhase] = useState<"load" | "door" | "walk" | "in">("load"), [picked, setPicked] = useState<Tile | null>(null), [near, setNear] = useState<Spot | null>(null), [news, setNews] = useState<News[]>([]), [gold, setGold] = useState(golden), [quiet, setQuiet] = useState(false), [slow, setSlow] = useState(false), [note, setNote] = useState(""), [hint, setHint] = useState(false), [seated, setSeated] = useState(false), [made, setMade] = useState(false); // made: the space is there and can be furnished
   const own = useOwnSwap(setNote, () => space.current?.cheer());
 
   const tell = useCallback((text: string, link = "", busy = false) => { const id = Date.now() + Math.random(); setNews((n) => [...n.filter((x) => x.busy).slice(-1), { id, text, link, busy }]); if (!busy) setTimeout(() => setNews((n) => n.filter((x) => x.id !== id)), 11_000); return id; }, []);
@@ -54,6 +54,7 @@ function Room({ fail }: { fail: () => void }) {
     if (what === "door") { if (phase !== "door") return; if (!golden()) press("door"); return void s.enter(); }
     if (what === "table") { if (!s.canHit || waiting.current.has("hit")) return void tell(rally?.r.ball ? `${rally.r.ball.who} hit it. Wait until the ball lands.` : "The ball is on its way."); s.play("table"); return press("hit"); }
     if (isToy(what)) { s.play(what); if (rally?.r.toys?.[what].on && !waiting.current.has(what)) return void tell(`${rally.r.toys[what].on!.who} did it a moment ago. The next swap can go when Ethereum has confirmed that one.`); return press(what); }
+    if (what === "van") return void s.climb(true);
     if (what === "pot") return void pot.current?.showModal(); if (what === "game") return void go({ to: "/make" }); if (what === "hook") return void go({ to: "/make", search: { kind: "hook" } }); if (what === "kings") return void go({ to: "/leaderboard" });
   };
 
@@ -61,7 +62,7 @@ function Room({ fail }: { fail: () => void }) {
     let dead = false; const el = canvas.current!; document.body.dataset.page = "space";
     void import("./world/space.ts").then(async ({ Space: Made }) => {
       if (dead) return; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, tag = () => label.current;
-      const s = new Made(el, { act: (w) => act.current(w), pick: setPicked, near: setNear, slow: () => setSlow(true), hover: (text, x, y) => { const l = tag(); if (!l) return; l.hidden = !text; if (text) { l.textContent = text; l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; } }, phase: (p) => { if (p === "in") { been = true; try { if (!localStorage.getItem("imd-hall")) { localStorage.setItem("imd-hall", "1"); setHint(true); setTimeout(() => setHint(false), 12_000); } } catch { /* private window */ } } setPhase(p); } }, calm);
+      const s = new Made(el, { act: (w) => act.current(w), pick: setPicked, near: setNear, seated: setSeated, slow: () => setSlow(true), hover: (text, x, y) => { const l = tag(); if (!l) return; l.hidden = !text; if (text) { l.textContent = text; l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; } }, phase: (p) => { if (p === "in") { been = true; try { if (!localStorage.getItem("imd-hall")) { localStorage.setItem("imd-hall", "1"); setHint(true); setTimeout(() => setHint(false), 12_000); } } catch { /* private window */ } } setPhase(p); } }, calm);
       space.current = s; setMade(true); setQuiet(s.sound.quiet); await s.start(been, golden()); if (dead) return; if (!been) setPhase("door"); if (location.hash === "#test") Object.assign(window, { space: s });
     }).catch((e) => { console.error(e); if (!dead) fail(); });
     const stop = onGolden(() => { setGold(true); space.current?.golden(true); });
@@ -94,14 +95,15 @@ function Room({ fail }: { fail: () => void }) {
         </div>
       </>}
       {phase === "in" && <>
-        {hint && <p className="hint-in" role="status">Drag to look around. Tap the floor, a toy or a game to go there. W, A, S and D work too.</p>}
-        {near && !picked && <button type="button" className="button here" onClick={() => act.current(near)}>{NEAR[near]}<kbd>E</kbd></button>}
+        {hint && !seated && <p className="hint-in" role="status">Drag to look around. Tap the floor, a toy or a game to go there. W, A, S and D work too.</p>}
+        {seated && <button type="button" className="button here out" onClick={() => space.current?.climb(false)}>Climb out<kbd>E</kbd></button>}
+        {near && !picked && !seated && <button type="button" className="button here" onClick={() => act.current(near)}>{NEAR[near]}<kbd>E</kbd></button>}
         {picked && game && <section className="picked" aria-label={game.name}>
           <h2>{game.name}</h2><p>{game.line}</p>
           <p className="facts">{game.earn && <span className="pay">Play to earn</span>}{hooked(game) && <span className="hook">v4 hook</span>}{picked.king && <span className="king"><Crown />{picked.king} {picked.tokens}</span>}<span>{count(state?.plays[game.id] ?? 0, "play")}</span></p>
           <p className="acts"><Link to="/play/$game" params={{ game: game.id }} className="button">Play</Link>{remixable(game) && <Link to="/remix/$game" params={{ game: game.job ?? game.id }} className="button plain">Remix</Link>}<button type="button" className="linkish" onClick={() => { space.current?.leave(); setPicked(null); }}>Back to the room</button></p>
         </section>}
-        <nav className="walks" aria-label="Walk to">{WALKS.map(([id, name]) => <button key={id} type="button" onClick={() => space.current?.visit(id)}>{name}</button>)}</nav>
+        {!seated && <nav className="walks" aria-label="Walk to">{WALKS.map(([id, name]) => <button key={id} type="button" onClick={() => space.current?.visit(id)}>{name}</button>)}</nav>}
       </>}
       <div className="corner"><button type="button" onClick={mute} aria-pressed={!quiet} aria-label="Sound">{quiet ? "Sound off" : "Sound on"}</button><Link to="/games">Plain list</Link></div>
       <div className="news" role="status">{slow && <p>This room is slow on this device. <Link to="/games">Open the plain list</Link></p>}{news.map((n) => <p key={n.id} data-busy={n.busy || undefined}>{n.text} {n.link && <a href={n.link} target="_blank" rel="noopener">See it</a>}</p>)}</div>

@@ -5,6 +5,7 @@ import type { Mirror } from "./lens.ts";
 import { meshes } from "./mesh.ts";
 import { neon, type Neon } from "./neon.ts";
 import { VIEW } from "./surf.ts";
+import { BAY } from "./van.ts";
 
 export const MID = new THREE.Vector3(0, 0, -20), R = 20;
 /** A place on the round wall: degrees from the far end, clockwise. 90 is the right side. */
@@ -21,12 +22,14 @@ export async function prop(name: string, bumps = false): Promise<THREE.Group> {
 const boxes = (list: [w: number, h: number, d: number, x: number, y: number, z: number][]) => mergeGeometries(list.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
 
 export const DOOR = { w: 1.72, h: 2.74, knob: new THREE.Vector3(0.64, 1.1, 0.12) };
+const NEAR = 3; // half of the flat wall that stays when he is inside
 export class Entrance {
   readonly root = new THREE.Group(); readonly leaf = new THREE.Group(); private knob = new THREE.Group(); private wood: THREE.MeshStandardMaterial; private brass: THREE.MeshStandardMaterial; readonly sign: Neon; private crack: THREE.MeshBasicMaterial; private ring: THREE.Mesh; private lamp: THREE.PointLight; readonly hit: THREE.Object3D[] = []; private from = new THREE.Group(); open = 0; turn = 0; private lit = 0; gold = false; private t = 0;
   private constructor(mirror: Mirror, t: Record<"brick" | "bricks" | "floor" | "wood", THREE.Texture>) {
-    const hole = new THREE.Shape([[-9, 0], [9, 0], [9, 8], [-9, 8]].map((p) => new THREE.Vector2(p[0], p[1]))); hole.holes.push(new THREE.Path([[-DOOR.w / 2, 0], [-DOOR.w / 2, DOOR.h], [DOOR.w / 2, DOOR.h], [DOOR.w / 2, 0]].map((p) => new THREE.Vector2(p[0], p[1]))));
+    const hole = new THREE.Shape([[-NEAR, 0], [NEAR, 0], [NEAR, 8], [-NEAR, 8]].map((p) => new THREE.Vector2(p[0], p[1]))); hole.holes.push(new THREE.Path([[-DOOR.w / 2, 0], [-DOOR.w / 2, DOOR.h], [DOOR.w / 2, DOOR.h], [DOOR.w / 2, 0]].map((p) => new THREE.Vector2(p[0], p[1]))));
     const wall = new THREE.ShapeGeometry(hole), brick = new THREE.MeshStandardMaterial({ map: t.brick, normalMap: t.bricks, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.82, color: 0x9a93a0, side: THREE.DoubleSide }); t.brick.repeat.set(0.36, 0.36); t.bricks.repeat.set(0.36, 0.36);
-    this.root.add(new THREE.Mesh(wall, brick)); for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.PlaneGeometry(16, 8).translate(0, 4, 0), brick); side.geometry.attributes.uv!.array.forEach((v, i, a) => { a[i] = v * (i % 2 ? 8 : 16); }); side.position.set(s * 7.5, 0, 8); side.rotation.y = -s * Math.PI / 2; this.from.add(side); }
+    this.root.add(new THREE.Mesh(wall, brick)); for (const s of [-1, 1]) { const more = new THREE.PlaneGeometry(9 - NEAR, 8).translate((s * (9 + NEAR)) / 2, 4, 0), u = more.attributes.uv!, p = more.attributes.position!; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i), p.getY(i)); this.from.add(new THREE.Mesh(more, brick)); // it would cut through the bay of the van, so it goes with the dark room
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(16, 8).translate(0, 4, 0), brick); side.geometry.attributes.uv!.array.forEach((v, i, a) => { a[i] = v * (i % 2 ? 8 : 16); }); side.position.set(s * 7.5, 0, 8); side.rotation.y = -s * Math.PI / 2; this.from.add(side); }
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 17).rotateX(-Math.PI / 2).translate(0, 0, 8.3), mirror.wet(new THREE.MeshStandardMaterial({ map: t.floor, color: 0x55565c, roughness: 0.7 }), 0.55)); floor.geometry.attributes.uv!.array.forEach((v, i, a) => { a[i] = v * 5; }); floor.receiveShadow = true; floor.layers.set(3); this.from.add(floor); this.root.add(this.from);
     const W = DOOR.w, H = DOOR.h, trim = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.45, metalness: 0.3 }); this.root.add(new THREE.Mesh(boxes([[0.2, H + 0.2, 0.34, -W / 2 - 0.1, H / 2 + 0.1, 0], [0.2, H + 0.2, 0.34, W / 2 + 0.1, H / 2 + 0.1, 0], [W, 0.2, 0.34, 0, H + 0.1, 0], [W + 0.7, 0.1, 0.5, 0, H + 0.25, 0.02]]), trim));
     // the leaf turns around its left edge
@@ -51,13 +54,14 @@ export class Entrance {
   }
 }
 
+const WALL_END = 148.5; // the dark wall behind the games ends here
 export class Hall {
-  readonly root = new THREE.Group(); private stars: THREE.Points; readonly title: Neon; private green: THREE.PointLight; private strings: THREE.InstancedMesh; private bulbs = 0;
+  readonly root = new THREE.Group(); readonly brick: THREE.Material; private stars: THREE.Points; readonly title: Neon; private green: THREE.PointLight; private strings: THREE.InstancedMesh; private bulbs = 0;
   private constructor(mirror: Mirror, t: Record<"brick" | "bricks" | "floor" | "road" | "roads" | "grass" | "grasses", THREE.Texture>, fine: boolean) {
-    // the round wall: open where the door is, and at the window to the beach
+    // the round wall: open where the door is, at the window to the beach, and at the bay with the van
     const curve = (from: number, to: number, r: number, y0: number, y1: number, m: THREE.Material) => { const n = Math.ceil(Math.abs(to - from) / 3), g = new THREE.PlaneGeometry(1, 1, n, 1), p = g.attributes.position!, u = g.attributes.uv!; for (let i = 0; i < p.count; i++) { const f = i % (n + 1) / n, y = i > n ? y0 : y1, q = around(from + (to - from) * f, r, y); p.setXYZ(i, q.x, q.y, q.z); u.setXY(i, (f * Math.abs(to - from) * Math.PI * r) / 180, y); } g.computeVertexNormals(); const w = new THREE.Mesh(g, m); this.root.add(w); return w; };
-    t.brick.repeat.set(0.36, 0.36); t.bricks.repeat.set(0.36, 0.36); const brick = new THREE.MeshStandardMaterial({ map: t.brick, normalMap: t.bricks, roughness: 0.85, color: 0x80788c, side: THREE.DoubleSide }), metal = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.55, metalness: 0.5, side: THREE.DoubleSide }); const [left, right] = [VIEW.deg - VIEW.half, VIEW.deg + VIEW.half]; curve(-172, left, R, 0, 14, brick); curve(left, right, R, 0, VIEW.sill, brick); curve(left, right, R, VIEW.top, 14, brick); curve(right, 4, R, 0, 14, brick); curve(4, 156, R, 0, 15, metal); curve(156, 172, R, 0, 14, brick);
-    const ribs: THREE.BufferGeometry[] = []; for (let a = 4; a <= 156; a += 152 / 8) { const q = around(a, R - 0.12); ribs.push(new THREE.BoxGeometry(0.12, 15, 0.2).rotateY(inward(a)).translate(q.x, 7.5, q.z)); } this.root.add(new THREE.Mesh(mergeGeometries(ribs), new THREE.MeshStandardMaterial({ color: 0x20242c, metalness: 0.7, roughness: 0.4 })));
+    t.brick.repeat.set(0.36, 0.36); t.bricks.repeat.set(0.36, 0.36); const brick = new THREE.MeshStandardMaterial({ map: t.brick, normalMap: t.bricks, roughness: 0.85, color: 0x80788c, side: THREE.DoubleSide }), metal = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.55, metalness: 0.5, side: THREE.DoubleSide }); const [left, right] = [VIEW.deg - VIEW.half, VIEW.deg + VIEW.half]; curve(-172, left, R, 0, 14, brick); curve(left, right, R, 0, VIEW.sill, brick); curve(left, right, R, VIEW.top, 14, brick); curve(right, 4, R, 0, 14, brick); const [near, far] = [BAY.deg - BAY.half, BAY.deg + BAY.half]; curve(4, WALL_END, R, 0, 15, metal); curve(WALL_END, near, R, 0, 14, brick); curve(near, far, R, BAY.top, 14, brick); curve(far, 172, R, 0, 14, brick); this.brick = brick;
+    const ribs: THREE.BufferGeometry[] = []; for (let a = 4; a <= WALL_END + 0.01; a += (WALL_END - 4) / 8) { const q = around(a, R - 0.12); ribs.push(new THREE.BoxGeometry(0.12, 15, 0.2).rotateY(inward(a)).translate(q.x, 7.5, q.z)); } this.root.add(new THREE.Mesh(mergeGeometries(ribs), new THREE.MeshStandardMaterial({ color: 0x20242c, metalness: 0.7, roughness: 0.4 })));
     t.floor.repeat.set(9, 9); const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.3, 96).rotateX(-Math.PI / 2), mirror.wet(new THREE.MeshStandardMaterial({ map: t.floor, color: 0x4a4d58, roughness: 0.6 }), 0.45)); floor.position.copy(MID); floor.receiveShadow = true; floor.layers.set(3); this.root.add(floor);
     // the road from the door to the far end
     t.road.repeat.set(1, 11); t.roads.repeat.set(1, 11); const road = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 35).rotateX(-Math.PI / 2).translate(0, 0.012, -17.6), mirror.wet(new THREE.MeshStandardMaterial({ map: t.road, normalMap: t.roads, color: 0x6d7078, roughness: 0.8 }), 0.72)); road.receiveShadow = true; road.layers.set(3); const lines: Parameters<typeof boxes>[0] = []; for (let z = -4.5; z > -34; z -= 2.6) lines.push([0.12, 0.008, 1.3, 0, 0.018, z]); for (const x of [-1.6, 1.6]) lines.push([0.09, 0.008, 34.6, x, 0.018, -17.6]); for (let x = -1.3; x < 1.4; x += 0.52) lines.push([0.3, 0.008, 1.5, x, 0.018, -2.2]);

@@ -25,6 +25,9 @@ export class Sound {
   whoosh() { this.hiss(300, 1500, 1.4, 0.4, 0.12, 0.6); }
   tick() { this.tone("triangle", 1700 + Math.random() * 200, 1200, 0.045, 0.001, 0.03, 0.3); }
   gong() { for (const [m, v, len] of [[1, 0.6, 6], [1.48, 0.34, 5], [2.03, 0.26, 4.2], [2.71, 0.2, 3.2], [3.34, 0.13, 2.4], [4.9, 0.08, 1.4], [6.3, 0.05, 0.9]] as const) this.tone("sine", 92 * m * 1.012, 92 * m, v * 0.75, 0.006 + m * 0.012, len, 0.9); this.hiss(700, 200, 0.7, 0.32, 0.004, 0.3, 0.9); }
+  /** The side door of the van, and then it is quieter in there. */
+  slide(open: boolean) { this.hiss(open ? 420 : 900, open ? 1100 : 380, 1.1, 0.34, 0.08, 0.5, 0.35); this.tone("sine", 120, 60, 0.35, 0.003, 0.16, 0.4, open ? 0.02 : 0.52); this.hiss(1500, 400, 2.4, 0.3, 0.002, 0.06, 0.35, open ? 0.02 : 0.52); }
+  indoors(on: boolean) { if (this.c) this.air.gain.setTargetAtTime(on ? 0.05 : 0.16, this.c.currentTime, 0.5); if (on) this.waves(0); }
   splash() { this.hiss(900, 260, 0.6, 0.5, 0.05, 0.9, 0.6); this.hiss(3200, 1400, 0.8, 0.2, 0.02, 0.5, 0.5); }
   lever() { this.hiss(1800, 500, 4, 0.4, 0.002, 0.07); this.tone("square", 210, 90, 0.07, 0.003, 0.16, 0.3); this.hiss(900, 300, 5, 0.4, 0.002, 0.09, 0.4, 0.24); for (let i = 0; i < 6; i++) this.tone("square", 520 + i * 90, 540 + i * 90, 0.018, 0.004, 0.06, 0.3, 0.3 + i * 0.05); }
   reel() { this.tone("square", 760, 700, 0.012, 0.001, 0.02, 0.2); }
