@@ -12,10 +12,10 @@ export interface ExtrasForm {
   earn: boolean; coin: boolean; task: boolean; coinPays: string; taskPays: string;
   hook: boolean; power: boolean; world: boolean; goal: boolean; goalEvery: string; crowd: boolean;
 }
-/** The boxes as they start. A remix starts with what the original has. */
-export const extrasFor = (g?: Pick<Game, "earn" | "hook" | "pool">, earn = false, hook = false): ExtrasForm => ({
-  earn: earn || hook || !!g?.earn, coin: g?.earn ? g.earn.coin > 0 : true, task: !!g?.earn?.task, coinPays: String(g?.earn?.coin || LIMIT.coin.usual), taskPays: String(g?.earn?.task || LIMIT.task.usual),
-  hook: hook || !!g?.pool || !!g?.hook, power: g?.hook ? !!(g.hook.power || g.hook.look) : true, world: g?.hook ? !!g.hook.world : true, goal: !!g?.hook?.goal, goalEvery: String(g?.hook?.goal || GOAL.usual), crowd: !!g?.hook?.crowd,
+/** The boxes as they start. A remix starts with what the original has. In a new game nothing of the hook is ticked (the owner, 2026-12-31). */
+export const extrasFor = (g?: Pick<Game, "earn" | "hook" | "pool">, earn = false): ExtrasForm => ({
+  earn: earn || !!g?.earn, coin: g?.earn ? g.earn.coin > 0 : true, task: !!g?.earn?.task, coinPays: String(g?.earn?.coin || LIMIT.coin.usual), taskPays: String(g?.earn?.task || LIMIT.task.usual),
+  hook: !!g?.pool || !!g?.hook, power: g?.hook ? !!(g.hook.power || g.hook.look) : !!g?.pool, world: g?.hook ? !!g.hook.world : !!g?.pool, goal: !!g?.hook?.goal, goalEvery: String(g?.hook?.goal || GOAL.usual), crowd: !!g?.hook?.crowd,
 });
 /** What goes into the order, or what the visitor still has to do. */
 export function extrasOrder(e: ExtrasForm): { earn?: Rule; hook?: HookRule; problem?: string } {
@@ -33,8 +33,8 @@ function Choice({ on, turn, name, children, more }: { on: boolean; turn: () => v
   return <div data-on={on || undefined}><label className="earn-on"><input type="checkbox" checked={on} onChange={turn} /><b>{name}</b><span>{children}</span></label>{more}</div>;
 }
 
-/** `only`: the page makes games without a hook ("earn"), or only games with one ("hook"). A remix can have both. */
-export function Extras({ value: e, set, only }: { value: ExtrasForm; set: (e: ExtrasForm) => void; only?: "earn" | "hook" }) {
+/** `only`: the page makes games without a hook. Otherwise the visitor can tick both boxes. */
+export function Extras({ value: e, set, only }: { value: ExtrasForm; set: (e: ExtrasForm) => void; only?: "earn" }) {
   const pays = { coin: Number(e.coinPays), task: Number(e.taskPays) };
   const lasts = (["coin", "task"] as const).filter((k) => e[k] && pays[k] > 0).map((k) => count(Math.floor(BUDGET / pays[k]), k)).join(" or ");
   const number = (key: "coinPays" | "taskPays" | "goalEvery", on: boolean, least: number, most: number, before: string, after: string) => (
@@ -44,7 +44,7 @@ export function Extras({ value: e, set, only }: { value: ExtrasForm; set: (e: Ex
     <>
       <fieldset className="earn" data-on={e.earn || undefined}>
         <legend className="sr">Play to earn</legend>
-        <label className="earn-on"><input type="checkbox" checked={e.earn} disabled={only === "hook"} onChange={() => set({ ...e, earn: !e.earn, hook: !e.earn && e.hook })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
+        <label className="earn-on"><input type="checkbox" checked={e.earn} onChange={() => set({ ...e, earn: !e.earn, hook: !e.earn && e.hook })} /><b>Make your game PLAY TO EARN</b><span>Players earn $DOITFORIMD while they play. The pot pays, with up to {n(BUDGET)} for your game.</span></label>
         {e.earn && <>
           <div className="earn-styles">
             <Choice on={e.coin} turn={() => set({ ...e, coin: !e.coin })} name="Collect coins" more={number("coinPays", e.coin, 1, LIMIT.coin.most, "1 coin =", "$DOITFORIMD")}>Coins lie around in the game, and players grab them on the way.</Choice>
@@ -55,7 +55,7 @@ export function Extras({ value: e, set, only }: { value: ExtrasForm; set: (e: Ex
       </fieldset>
       {only !== "earn" && <fieldset className="earn hook" data-on={e.hook || undefined}>
         <legend className="sr">v4 hook</legend>
-        <label className="earn-on"><input type="checkbox" checked={e.hook} disabled={only === "hook"} onChange={() => set({ ...e, hook: !e.hook, earn: e.earn || !e.hook })} /><b>Add a V4 HOOK to your game</b><span>Your game gets its own $DOITFORIMD pool on Ethereum, and a spot where players swap. {percent(HOOK_FEE.pot)} of each swap goes into your game's prize pot.</span></label>
+        <label className="earn-on"><input type="checkbox" checked={e.hook} onChange={() => set({ ...e, hook: !e.hook, earn: e.earn || !e.hook })} /><b>Add a V4 HOOK to your game</b><span>Your game gets its own $DOITFORIMD pool on Ethereum, and a spot where players swap. {percent(HOOK_FEE.pot)} of each swap goes into your game's prize pot.</span></label>
         {e.hook && <>
           <h3>What does a swap do in your game?</h3>
           <div className="earn-styles">
