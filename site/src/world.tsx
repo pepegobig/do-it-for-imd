@@ -34,7 +34,7 @@ export function World() {
 function Room({ fail }: { fail: () => void }) {
   const state = useArcade(), games = useGames(), rally = useRally(), client = useQueryClient(), go = useNavigate();
   const canvas = useRef<HTMLCanvasElement>(null), bubble = useRef<HTMLParagraphElement>(null), space = useRef<Space | null>(null), pot = useRef<HTMLDialogElement>(null), swap = useRef<HTMLDialogElement>(null), label = useRef<HTMLSpanElement>(null), lines = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(new Set<string>()), filled = useRef(false);
-  const [phase, setPhase] = useState<"load" | "door" | "walk" | "in">("load"), [picked, setPicked] = useState<Tile | null>(null), [near, setNear] = useState<Spot | null>(null), [news, setNews] = useState<News[]>([]), [gold, setGold] = useState(golden), [quiet, setQuiet] = useState(false), [slow, setSlow] = useState(false), [note, setNote] = useState(""), [hint, setHint] = useState(false);
+  const [phase, setPhase] = useState<"load" | "door" | "walk" | "in">("load"), [picked, setPicked] = useState<Tile | null>(null), [near, setNear] = useState<Spot | null>(null), [news, setNews] = useState<News[]>([]), [gold, setGold] = useState(golden), [quiet, setQuiet] = useState(false), [slow, setSlow] = useState(false), [note, setNote] = useState(""), [hint, setHint] = useState(false), [made, setMade] = useState(false); // made: the space is there and can be furnished
   const own = useOwnSwap(setNote, () => space.current?.cheer());
 
   const tell = useCallback((text: string, link = "", busy = false) => { const id = Date.now() + Math.random(); setNews((n) => [...n.filter((x) => x.busy).slice(-1), { id, text, link, busy }]); if (!busy) setTimeout(() => setNews((n) => n.filter((x) => x.id !== id)), 11_000); return id; }, []);
@@ -62,17 +62,17 @@ function Room({ fail }: { fail: () => void }) {
     void import("./world/space.ts").then(async ({ Space: Made }) => {
       if (dead) return; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, tag = () => label.current;
       const s = new Made(el, { act: (w) => act.current(w), pick: setPicked, near: setNear, slow: () => setSlow(true), hover: (text, x, y) => { const l = tag(); if (!l) return; l.hidden = !text; if (text) { l.textContent = text; l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; } }, phase: (p) => { if (p === "in") { been = true; try { if (!localStorage.getItem("imd-hall")) { localStorage.setItem("imd-hall", "1"); setHint(true); setTimeout(() => setHint(false), 12_000); } } catch { /* private window */ } } setPhase(p); } }, calm);
-      space.current = s; setQuiet(s.sound.quiet); await s.start(been, golden()); if (dead) return; if (!been) setPhase("door"); if (location.hash === "#test") Object.assign(window, { space: s });
+      space.current = s; setMade(true); setQuiet(s.sound.quiet); await s.start(been, golden()); if (dead) return; if (!been) setPhase("door"); if (location.hash === "#test") Object.assign(window, { space: s });
     }).catch((e) => { console.error(e); if (!dead) fail(); });
     const stop = onGolden(() => { setGold(true); space.current?.golden(true); });
-    return () => { dead = true; stop(); delete document.body.dataset.page; space.current?.stop(); space.current = null; };
+    return () => { dead = true; stop(); setMade(false); delete document.body.dataset.page; space.current?.stop(); space.current = null; };
   }, [fail]);
 
   // the wall is hung once, when the numbers are here, so that no game moves away under a finger
   useEffect(() => {
     if (filled.current) return; const hang = (s: State | undefined) => { if (!space.current || filled.current) return; filled.current = true; const rows = rowsOf(games, s?.plays ?? {}), now = Date.now(), plays = (g: Game) => count(s?.plays[g.id] ?? 0, "play"); void space.current.furnish({ top: rows.top.map((g) => tileOf(g, s, plays(g))), fresh: rows.fresh.map((g) => tileOf(g, s, age(g.added!, now))), all: rows.all.map((g) => tileOf(g, s, plays(g))) }).catch((e) => { console.error(e); fail(); }); };
-    if (state && phase !== "load") return hang(state); const late = setTimeout(() => hang(undefined), 5000); return () => clearTimeout(late);
-  }, [state, games, phase, fail]);
+    if (!made) return; if (state) return hang(state); const late = setTimeout(() => hang(undefined), 7000); return () => clearTimeout(late); // without the numbers there is no row of the most played games
+  }, [state, games, made, fail]);
   useEffect(() => { if (space.current && state) space.current.count({ pool: ([["IMD", state.pool?.total], ["$imdUSD", state.pool?.imdusd], ["ETH", state.pool?.eth], ["$DOITFORIMD", state.pool?.token]] as const).map(([name, have]) => ({ name, have: brief(have) })), kings: (state.kings?.top ?? []).map((k, i) => ({ place: i + 1, who: called(k), tokens: k.tokens.toLocaleString("en-US") })), news: state.kings?.news ? `${called(state.kings.news)} took ${games.find((g) => g.id === state.kings?.news?.game)?.name.split(":")[0] ?? "a crown"} ${ago(state.kings.news.at, Date.now())}` : null }); }, [state, games, phase]);
   useEffect(() => { if (space.current) { space.current.rally = rally; space.current.toys = rally?.r.toys ?? null; } }, [rally, phase]);
   useEffect(() => { // the bubble stays at his mouth

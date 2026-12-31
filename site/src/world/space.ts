@@ -49,6 +49,7 @@ export class Space {
   /** Builds the hall and everything in it, while the visitor still looks at the door. */
   furnish(rows: { top: Tile[]; fresh: Tile[]; all: Tile[] }) {
     return (this.hallReady ??= (async () => {
+      while (!this.entrance && !this.dead) await new Promise((ok) => setTimeout(ok, 40)); // the two at the table are made of the same parts as he is
       await document.fonts.load(`40px ${DISPLAY}`).catch(() => {}); await Promise.all([document.fonts.load(`40px ${HAND}`), document.fonts.load(`600 40px ${TEXT}`)]).catch(() => {});
       const hall = await Hall.make(this.mirror, !this.low); if (this.dead) return; const add = <T extends THREE.Object3D>(o: T) => { hall.root.add(o); return o; }, place = (id: Spot, hit: THREE.Object3D[], stand: THREE.Vector3, face: THREE.Vector3, reach = 2.8) => this.places.push({ id, label: LABEL[id], hit, stand, face, reach });
       const front = (o: THREE.Object3D, z: number, x = 0) => new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y).add(o.position);
@@ -186,7 +187,8 @@ export class Space {
   /** Where his mouth is on the screen, for the speech bubble. */
   mouth() { const v = this.pepe.headAt(new THREE.Vector3()).project(this.camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }
   knob() { const v = DOOR.knob.clone().project(this.camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }
-  draw() { if (this.quality > 0 && (this.quality > 1 || this.frame % 2 === 0)) this.mirror.update(this.renderer, this.scene, this.camera); this.mirror.power.value = this.quality > 0 ? 1 : 0; this.lens.render(this.renderer, this.scene, this.camera, this.calm ? 0 : this.t); }
+  /** The very first picture has no mirror, because the shadows are not there yet. */
+  draw() { if (this.spot.shadow.map && this.quality > 0 && (this.quality > 1 || this.frame % 2 === 0)) this.mirror.update(this.renderer, this.scene, this.camera); this.mirror.power.value = this.quality > 0 ? 1 : 0; this.lens.render(this.renderer, this.scene, this.camera, this.calm ? 0 : this.t); }
   /** Fewer pixels, then a simpler mirror, until the room moves smoothly on this device. */
   private adapt(dt: number) {
     if (this.t < 2.5) return; this.spent += dt; if (++this.frames < 40) return; const ms = (this.spent / this.frames) * 1000; this.spent = this.frames = 0; if (ms > 27) { if (this.scale > 0.76) this.scale -= ms > 45 ? 0.24 : 0.12; else if (this.quality > 0) this.quality--; else if (this.scale > 0.5) this.scale -= 0.12; else if (ms > 85) this.told.slow(); else return; this.resize(); } else if (ms < 15 && this.scale < 1) { this.scale = Math.min(1, this.scale + 0.08); this.resize(); }
