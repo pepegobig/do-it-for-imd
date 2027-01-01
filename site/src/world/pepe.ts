@@ -9,7 +9,9 @@ export function toon(color: number, glow = 0.06) {
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "{ float edge = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0); outgoingLight += outgoingLight * smoothstep(0.62, 0.9, edge) * 1.1; }\n#include <opaque_fragment>"); };
   return m;
 }
-const INK = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.BackSide });
+/** The same paint for a shape with many colours, which its points carry. */
+export function toonPaint() { const m = toon(0xffffff, 0); m.vertexColors = true; return m; }
+export const INK = new THREE.MeshBasicMaterial({ color: 0x07090a, side: THREE.BackSide });
 /** The ink line around a shape: the same shape, a little thicker, from behind. It keeps its width on the screen. */
 INK.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0); vec3 out_ = normalize(normalMatrix * normal); mvPosition.xyz += out_ * clamp(-mvPosition.z * 0.0026, 0.004, 0.03); gl_Position = projectionMatrix * mvPosition;").replace("#include <common>", "#include <common>\n#define USE_INK"); };
 export function outlined(geometry: THREE.BufferGeometry, material: THREE.Material) { const g = new THREE.Group(), body = new THREE.Mesh(geometry, material), ink = new THREE.Mesh(geometry, INK); body.castShadow = true; g.add(body, ink); return g; }

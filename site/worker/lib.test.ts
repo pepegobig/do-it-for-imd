@@ -435,23 +435,13 @@ test("a game swaps in a pool of its own, and a receipt says which one and if it 
   assert.equal(brought({ ...homeOf(COIN), fee: 0, tickSpacing: 1 }).length, 2 + 8 + 64);
 });
 
-import { COOLDOWN_MS, fresh, isPlay, LEAST_MOVES, move as moveIn, PAUSE_MS, pays, playIn, playLine, PLAYS, type PlayKind, type PlayRule, playState, roundFor, run, type Side, until, WIN } from "../shared/hookplay.ts";
+import { COOLDOWN_MS, fresh, isPlay, LEAST_MOVES, move as moveIn, PAUSE_MS, playIn, playLine, PLAYS, type PlayKind, type PlayRule, playState, roundFor, run, type Side, until, WIN } from "../shared/hookplay.ts";
 import { look, MOVES_A_DAY, owed, play, pulled, setUpPlay } from "./play.ts";
-import { playOrder, TEMPLATE } from "./orders.ts";
 const KINDS = Object.keys(PLAYS) as PlayKind[], T0 = 1_800_000_000_000;
-test("a pure hook game: the order says which one, starts from the working page, and always fits", () => {
-  for (const kind of KINDS) for (const size of [0, 1, 2] as const) {
-    const rule = { kind, size, win: pays(kind) ? 50 : 0 }, { objective, repoUrl, baseCommit } = playOrder({ idea: "Cats pull on the left and dogs on the right.", name: "Cats vs Dogs", play: rule }).input as { objective: string; repoUrl: string; baseCommit: string };
-    assert.deepEqual(playIn(objective), rule); assert.deepEqual({ repoUrl, baseCommit }, TEMPLATE);
-    assert.equal(ruleIn(objective), null); assert.equal(hookIn(objective), null); // the arcade pays by its own count, so the game cannot report anything
-    assert.match(objective, /The game never says that a swap wins, earns or pays/);
-  }
-  assert.ok((playOrder({ idea: "y".repeat(1500), name: "x".repeat(40), look: "Clean and simple", play: { kind: "last", size: 1, win: 500 } }).input as { objective: string }).objective.length < 8000);
-  assert.equal(playLine({ kind: "tug", size: 0, win: 50 }), "Hook game: tug of war, quick rounds, 50 per win");
-  for (const bad of [null, {}, { kind: "dice", size: 0, win: 5 }, { kind: "tug", size: 3, win: 5 }, { kind: "tug", size: 0, win: 0 }, { kind: "tug", size: 0, win: WIN.most + 1 }, { kind: "constructor", size: 0, win: 5 }]) { assert.ok(!isPlay(bad), JSON.stringify(bad)); assert.throws(() => playOrder({ idea: "Cats against dogs.", play: bad }), OrderError); }
-  assert.match(TEMPLATE.baseCommit, /^[0-9a-f]{40}$/);
-  const again = (remixOrder({ idea: "Make it a snowy night." }, "Cats vs Dogs", { repoUrl: "x", baseCommit: "y" }, { kind: "tug", size: 0, win: 50 }).input as { objective: string }).objective; // a remix keeps the rules
-  assert.deepEqual(playIn(again), { kind: "tug", size: 0, win: 50 }); assert.equal(ruleIn(again), null); assert.match(again, /keep engine\.js and arcade\.js/);
+test("the two hook games from before the fidgets keep their rules, also in a remix", () => {
+  for (const kind of KINDS) for (const size of [0, 1, 2] as const) assert.deepEqual(playIn(`x\n${playLine({ kind, size, win: 50 })}\ny`), { kind, size, win: 50 });
+  const again = (remixOrder({ idea: "Make it a snowy night." }, "Cats vs Dogs", { repoUrl: "x", baseCommit: "y" }, { kind: "tug", size: 0, win: 50 }).input as { objective: string }).objective;
+  assert.deepEqual(playIn(again), { kind: "tug", size: 0, win: 50 }); assert.equal(ruleIn(again), null); assert.match(again, /keep engine\.js and arcade\.js/); assert.match(again, /Do not add or change package\.json, package-lock\.json/);
 });
 test("every hook game ends by itself, and looking at it often or once gives the same round", () => {
   for (const kind of KINDS) for (const size of [0, 1, 2] as const) {
@@ -463,30 +453,6 @@ test("every hook game ends by itself, and looking at it often or once gives the 
     assert.deepEqual(run(rule, often, end), run(rule, once, end)); assert.ok(once.end || run(rule, once, end).end || run(rule, once, end).start === null);
     assert.equal(run(rule, once, end - 1000).end, null);
   }
-});
-test("a hook game that the visitor describes: the order names the open rules, and the arcade still decides who wins", () => {
-  const text = (kind: PlayKind, idea = "Each press puts a cucumber behind the cat, and it jumps.") => (playOrder({ idea, play: { kind, size: 0, win: pays(kind) ? 50 : 0 } }).input as { objective: string }).objective;
-  assert.match(text("toy"), /game that the player describes below[^]*There is no winner, no loser, no clock and no end[^]*never invent a result/); assert.match(text("toy"), /^Hook game: fidget toy, quick rounds, 0 per win$/m); assert.doesNotMatch(text("toy"), /Then show clearly who won/);
-  assert.match(text("teams"), /The side with more moves when the clock runs out wins/); assert.match(text("goal"), /When both are done before the clock runs out/); assert.doesNotMatch(text("tug"), /never invent a result/);
-  for (const kind of KINDS) assert.ok(text(kind, "y".repeat(1500)).length < 7900, kind);
-  assert.throws(() => text("toy", "Jumping cat"), OrderError); assert.ok(!isPlay({ kind: "toy", size: 0, win: 50 }) && isPlay({ kind: "toy", size: 0, win: 0 }) && !isPlay({ kind: "teams", size: 0, win: 0 }));
-});
-test("the open hook games: a toy never ends and never pays, two teams count moves, and one goal needs both sides", () => {
-  const win = 50, still = { feed: [], score: { left: 0, right: 0, all: 0, last: 0, none: 0 }, holder: null };
-  const toy: PlayRule = { kind: "toy", size: 0, win: 0 }; let r = fresh(toy, 1, T0); for (let i = 0; i < 400; i++) r = moveIn(toy, roundFor(toy, r, T0 + i * 2000)!, i % 2 ? "right" : "left", T0 + i * 2000, i === 0);
-  assert.equal(r.end, null); assert.deepEqual(playState(toy, { ...still, round: r, now: T0 + 798_000 }, null, T0 + 798_000).moves, { left: 200, right: 200 }); assert.equal(run(toy, r, T0 + 840_000).no, 2); // quiet: it starts again
-  const store = table(); for (let i = 0; i < 9; i++) { const out = play(store, "g", toy, who("a"), "left", T0 + i * 2000); assert.ok(!("problem" in out) && !out.winners.length); } assert.deepEqual(look(store, "g", toy, T0 + 90_000).winners, []);
-  const teams: PlayRule = { kind: "teams", size: 0, win }, two = table(); for (let i = 0; i < 5; i++) { play(two, "g", teams, who("a"), "left", T0 + i * 2000); if (i < 4) play(two, "g", teams, who("b"), "right", T0 + i * 2000 + 500); }
-  assert.deepEqual(look(two, "g", teams, T0 + 59_000).winners, []); assert.deepEqual(look(two, "g", teams, T0 + 61_000).winners.map((w) => w.visitor), ["a"]);
-  const goal: PlayRule = { kind: "goal", size: 0, win }; let g = fresh(goal, 1, T0), n = 0; while (n < 40) g = moveIn(goal, g, "left", T0 + n++ * 1000, n === 1); assert.equal(g.end, null); const s = playState(goal, { ...still, round: g, now: T0 + 40_000 }, null, T0 + 40_000); assert.deepEqual([s.left, s.right], [1, 0]);
-  while (!g.end) g = moveIn(goal, g, "right", T0 + n++ * 1000, false); assert.equal(g.end.won, "all"); assert.equal(run(goal, moveIn(goal, fresh(goal, 1, T0), "left", T0, true), T0 + 200_000).end!.won, "none");
-});
-test("a game can tell a repeated move from an old one, and orders from existing code warn about package files", () => {
-  const rule: PlayRule = { kind: "last", size: 0, win: 50 }, same = Array.from({ length: 8 }, (_, i) => ({ who: "Moss", side: "left" as Side, at: T0 + (8 - i) * 2000 })), round = moveIn(rule, fresh(rule, 1, T0), "left", T0, true);
-  const feed = playState(rule, { round, feed: same, score: { left: 0, right: 0, all: 0, last: 0, none: 0 }, holder: "Moss", now: T0 }, null, T0).feed; assert.deepEqual(feed.map((f) => f.at), same.map((f) => f.at)); assert.equal(new Set(feed.map((f) => f.at)).size, 8);
-  const play = (playOrder({ idea: "Little dragons steal a warm egg.", play: rule }).input as { objective: string }).objective, remix = (remixOrder({ idea: "Make it a snowy night." }, "Sniper Bossman", { repoUrl: "x", baseCommit: "y" }).input as { objective: string }).objective, game = (gameOrder({ idea: "A penguin delivers fish by sled before the sun goes down." }).input as { objective: string }).objective;
-  for (const text of [play, remix]) assert.match(text, /Do not add or change package\.json, package-lock\.json/); assert.doesNotMatch(game, /package-lock/); // a new repository may have its own packages
-  assert.match(play, /only one player moved, nobody won/); assert.match(play, /580 x 360/);
 });
 test("tug of war: the flag crosses the line of the team that pulls more, then there is a pause", () => {
   const rule: PlayRule = { kind: "tug", size: 0, win: 50 }; let r = fresh(rule, 1, T0), now = T0;
@@ -533,7 +499,6 @@ test("the label of games with a trading pool", () => {
   assert.deepEqual(CATALOG.filter(hooked).map((g) => g.id), ["pepes-armed"]);
   const made = { kind: "game" as const, source: null, cover: false, added: "2026-12-25", job: "aaaaaaaa-0000-4000-8000-000000000001", name: "Cats vs Dogs", play: { kind: "tug" as const, size: 0 as const, win: 50 } }, g = withMade([made]).find((x) => x.job === made.job)!;
   assert.ok(hooked(g)); assert.equal(ruleText(g.earn!), "50 $DOITFORIMD for a win"); assert.match(g.line, /^Tug of war\. /);
-  const fun = withMade([{ ...made, play: { kind: "toy", size: 0, win: 0 } }], { [made.job]: { given: 0, budget: 0, pool: 7 } }).find((x) => x.job === made.job)!; assert.ok(hooked(fun) && !fun.earn && fun.pool === 7); assert.match(fun.line, /^A player's own idea\. /); assert.doesNotMatch(fun.money, /win pays/);
 });
 
 import { clock as clockOf, fileName, gameLink, type Handoff, NEIGHBOR, postToNeighbor, shortName } from "../src/recorder.ts";
@@ -734,4 +699,41 @@ test("a toy that is newer than the kept turns starts at nothing", () => {
 });
 test("the wall of the front page has a small picture of every game that has one", () => {
   for (const g of CATALOG) if (g.art?.startsWith("/art/")) assert.ok(existsSync(new URL(`../public/world/t/${g.art.slice(5)}`, import.meta.url)), `${g.id}: run node tools/thumbs.mjs`);
+});
+
+import { bounds, check, type Fidget, heavy, MOST, ROOM } from "../shared/fidget.ts";
+import { fidgetOrder, WORKSHOP } from "./orders.ts";
+import { pressed, released, seenAll } from "../shared/toys.ts";
+import { FIDGETS } from "../src/ideas.ts";
+const workshop = (f: string) => JSON.parse(readFileSync(new URL(`../../games/fidget/${f}`, import.meta.url), "utf8")) as Record<string, unknown>;
+const bell = (more: object = {}, part: object = {}) => ({ format: 1, name: "Bell", parts: [{ id: "bell", shape: "can", size: [0.1, 0.5, 1], at: [0, 0.5, 0], ...part }], moves: [{ part: "bell", when: "press", keys: [{ t: 0 }, { t: 1, turn: [20, 0, 0] }] }, { part: "bell", when: "busy", spin: [0, 90, 0] }], ...more });
+test("the examples of the workshop may stand in the park, and a small bell too", () => {
+  for (const f of ["widget.json", "examples/volcano.json", "examples/frog-in-the-box.json", "examples/claw-machine.json"]) { const r = check(workshop(f)); assert.deepEqual(r.problems, [], f); assert.ok(r.fidget!.parts.reduce((n, p) => n + heavy(p), 0) < MOST.triangles); }
+  const { fidget } = check(bell()); assert.equal(fidget!.button, "Press it"); assert.deepEqual(bounds(fidget!), { lo: [-0.5, 0, -0.5], hi: [0.5, 1, 0.5] }); void ({} as Fidget);
+});
+test("a description with something unknown, too large, too heavy or hidden is refused with a reason", () => {
+  const no = (raw: unknown, why: RegExp) => { const r = check(raw); assert.equal(r.fidget, null); assert.match(r.problems.join("\n"), why); };
+  for (const x of [null, 5, "x", [], undefined]) no(x, /one JSON object/); no({ ...bell(), script: "alert(1)" }, /"script" is not in the format/); no(bell({}, { onclick: "x" }), /"onclick" is not in the format/); no(bell({}, { shape: "iframe" }), /"shape" must be one of/); no(bell({}, { color: "url(x)" }), /must be a colour/); no(bell({}, { size: [0.1, 0.5, Number.NaN] }), /numbers from/); no(bell({}, { size: [1e9, 1, 1] }), /numbers from/);
+  no({ ...bell(), name: "Get rich at evil.com" }, /without links/); no({ ...bell(), name: "<img src=x>" }, /without links/); no(bell({}, { at: [0, 3.6, 0] }), /m over the ground|m tall/); no(bell({}, { at: [1.5, 0.5, 0] }), /its place goes from/); no(bell({}, { at: [0, 0.2, 0] }), /into the ground/);
+  no({ ...bell(), moves: [] }, /nothing happens on a press[^]*nothing moves while/); no({ ...bell(), moves: [{ part: "door", when: "press", spin: [1, 1, 1] }] }, /must be the id of a part/); no({ ...bell(), parts: [{ id: "a", in: "b", shape: "group" }, { id: "b", in: "a", shape: "group" }, { shape: "ball", size: 0.5, at: [0, 0.5, 0] }] }, /nested too deep, or in a circle/);
+  no({ ...bell(), parts: Array.from({ length: 80 }, () => ({ shape: "ball", size: 0.3, at: [0, 0.3, 0] })) }, /too heavy/); no({ ...bell(), parts: Array.from({ length: MOST.parts + 1 }, () => ({ shape: "box", size: [1, 1, 1], at: [0, 0.5, 0] })) }, /at most 150/); no({ ...bell(), sounds: [{ when: "idle", wave: "sine" }] }, /silent while nobody/); no(bell({}, { id: "__proto__" }), /short name/);
+});
+test("the order of a fidget: it starts in the workshop, fits, and asks for an object and not for a game", () => {
+  assert.match(WORKSHOP.baseCommit, /^[0-9a-f]{40}$/); assert.equal(FIDGETS.length, 10);
+  for (const [name, idea] of FIDGETS) { const { action, input } = fidgetOrder({ idea, name, look: "Neon" }), { objective, repoUrl, baseCommit } = input as { objective: string; repoUrl: string; baseCommit: string }; assert.equal(action, "job.open"); assert.deepEqual({ repoUrl, baseCommit }, WORKSHOP); assert.ok(objective.startsWith(`Do It For IMD fidget order\nFidget: ${name}\nLook: Neon: dark body`)); assert.match(objective, /It is not a game with a screen/); assert.match(objective, /node check\.mjs says ok/); assert.ok(name.length <= 40 && idea.length <= 1500); assert.equal(playIn(objective), null); assert.equal(ruleIn(objective), null); }
+  assert.ok((fidgetOrder({ idea: "y".repeat(1500), name: "x".repeat(40) }).input as { objective: string }).objective.length < 7900); assert.throws(() => fidgetOrder({ idea: "A bell" }), OrderError); assert.throws(() => fidgetOrder({ idea: "A bell that opens https://evil.example in a window" }), OrderError);
+});
+test("each fidget has its own turn, and nobody waits for another fidget", () => {
+  const on = pressed(pressed({}, "a", "Moss", 1000), "b", "Pip", 2000); assert.deepEqual([seenAll(on, 3000)["a"]!.on!.who, seenAll(on, 3000)["b"]!.on!.who], ["Moss", "Pip"]); const off = released(on, "a", "Moss", 9000, true); assert.deepEqual(off["a"], { n: 1, on: null, last: { who: "Moss", at: 9000 } }); assert.equal(off["b"]!.on!.who, "Pip");
+  assert.equal(seenAll(on, 2000 + FORGET_MS)["b"]!.on, null); assert.equal(released(on, "b", "Pip", 9000, false)["b"]!.n, 0);
+});
+
+import { keep, MID, placeOf, rowsFor } from "../src/world/room.ts";
+import { Vector3 } from "three";
+import { IN_PARK } from "../shared/rows.ts";
+test("the park grows with its fidgets: everyone has room, and nobody walks through a wall", () => {
+  assert.deepEqual([0, 1, 5, 6, 11, 12, IN_PARK].map(rowsFor), [1, 1, 1, 2, 2, 3, 4]);
+  const spots = Array.from({ length: IN_PARK }, (_, i) => { const { deg, r } = placeOf(i), a = (deg * Math.PI) / 180; return new Vector3(MID.x + Math.sin(a) * r, 0, MID.z - Math.cos(a) * r); });
+  for (const [i, p] of spots.entries()) { for (const q of spots.slice(0, i)) assert.ok(p.distanceTo(q) > 2.75, `${i}: ${p.distanceTo(q).toFixed(2)}`); const rows = rowsFor(i + 1); assert.ok(keep(p.clone(), 1.4, rows).distanceTo(p) < 0.01, `${i} stands in a wall`); }
+  for (const rows of [1, 2, 4]) { const p = new Vector3(0, 0, -20); let s = 7; const dice = () => ((s = (s * 16807) % 2147483647) / 2147483647) - 0.5; for (let i = 0; i < 20_000; i++) { const was = p.clone(); p.x += dice() * 1.2 - 0.05; p.z += dice() * 1.2 + 0.04; keep(p, 1.7, rows); assert.ok(p.distanceTo(was) < 1.6, `a jump of ${p.distanceTo(was)} with ${rows} rows`); assert.ok(keep(p.clone(), 1.7, rows).distanceTo(p) < 0.02); } }
 });

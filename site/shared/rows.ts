@@ -2,6 +2,7 @@
 import { FEATURED, type Game } from "./catalog.ts";
 
 export const ROW = 12; // games in one row
+export const IN_PARK = 24; // fidgets of visitors that stand in the park, the newest ones
 export interface Rows { top: Game[]; fresh: Game[]; all: Game[] }
 /** A game may be in both rows, because it can be new and much played. `all` holds every game once: the featured one, then the newest first, and the ones
  *  without a day at the end. */

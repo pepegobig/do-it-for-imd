@@ -1,0 +1,45 @@
+{
+  "format": 1, "name": "Pocket Volcano", "button": "Wake it up",
+  "parts": [
+    {"shape": "turned", "points": [[1.05, 0], [1.04, 0.06], [0.86, 0.24], [0.62, 0.66], [0.46, 1.06], [0.37, 1.36], [0.3, 1.42], [0.24, 1.36], [0.2, 1.2], [0, 1.14]], "look": "matte", "color": "#5b4039"},
+    {"shape": "can", "size": [0.22, 0.2, 0.05], "at": [0, 1.27, 0], "look": "glow", "color": "#ff7a1f", "glow": 0.5, "id": "lake"},
+    {"shape": "pipe", "points": [[0.272, 1.4, 0.149], [0.347, 1.18, 0.237], [0.47, 0.93, 0.221], [0.545, 0.6, 0.389], [0.746, 0.27, 0.427]], "size": 0.05, "look": "glow", "color": "#ff5a1f", "glow": 0.25, "id": "river0"},
+    {"shape": "pipe", "points": [[-0.04, 1.4, 0.307], [-0.095, 1.18, 0.409], [-0.036, 0.93, 0.519], [-0.165, 0.6, 0.649], [-0.128, 0.27, 0.85]], "size": 0.05, "look": "glow", "color": "#ff5a1f", "glow": 0.25, "id": "river1"},
+    {"shape": "pipe", "points": [[-0.287, 1.4, 0.118], [-0.402, 1.18, 0.121], [-0.468, 0.93, 0.227], [-0.645, 0.6, 0.18], [-0.801, 0.27, 0.312]], "size": 0.05, "look": "glow", "color": "#ff5a1f", "glow": 0.25, "id": "river2"},
+    {"shape": "soft", "blend": 0.05, "balls": [[0.78, 0.3, 0.42, 0.1], [0.86, 0.35, 0.34, 0.09], [0.72, 0.38, 0.36, 0.1]], "look": "toon", "color": "#5fae4a"},
+    {"shape": "can", "size": [0.025, 0.035, 0.24], "at": [0.79, 0.2, 0.38], "color": "#6b4a2b"},
+    {"id": "eyes", "shape": "group", "at": [0, 0.78, 0.52], "turn": [-22, 0, 0]},
+    {"in": "eyes", "shape": "ball", "size": [0.13, 0.15, 0.08], "at": [-0.17, 0, 0.02], "look": "toon", "color": "#fff6e0"},
+    {"in": "eyes", "shape": "ball", "size": [0.13, 0.15, 0.08], "at": [0.17, 0, 0.02], "look": "toon", "color": "#fff6e0"},
+    {"in": "eyes", "shape": "ball", "size": [0.05, 0.06, 0.03], "at": [-0.15, -0.03, 0.09], "look": "matte", "color": "#1a0f0c"},
+    {"in": "eyes", "shape": "ball", "size": [0.05, 0.06, 0.03], "at": [0.15, -0.03, 0.09], "look": "matte", "color": "#1a0f0c"},
+    {"id": "lids", "shape": "group", "at": [0, 0.78, 0.52], "turn": [-22, 0, 0]},
+    {"in": "lids", "shape": "box", "size": [0.3, 0.14, 0.14], "at": [-0.17, 0.09, 0.05], "round": 0.06, "look": "matte", "color": "#4b332d"},
+    {"in": "lids", "shape": "box", "size": [0.3, 0.14, 0.14], "at": [0.17, 0.09, 0.05], "round": 0.06, "look": "matte", "color": "#4b332d"},
+    {"shape": "sign", "text": "SNORING", "size": [0.62, 0.2], "at": [0, 0.2, 1.06], "turn": [-12, 0, 0], "color": "#22160f", "ink": "#ffcf6b"}
+  ],
+  "moves": [
+    {"part": "lake", "when": "idle", "seconds": 3, "keys": [{"t": 0}, {"t": 0.5, "glow": 0.5, "at": [0, 0.02, 0]}, {"t": 1}]},
+    {"part": "lids", "when": "press", "seconds": 0.35, "ease": "back", "keys": [{"t": 0}, {"t": 1, "at": [0, 0.15, -0.06]}]},
+    {"part": "eyes", "when": "press", "seconds": 0.7, "keys": [{"t": 0}, {"t": 0.3, "scale": 1.25}, {"t": 0.5, "scale": 1.1, "at": [0.03, 0, 0]}, {"t": 0.7, "scale": 1.2, "at": [-0.03, 0, 0]}, {"t": 1, "scale": 1.15}]},
+    {"part": "lake", "when": "press", "seconds": 0.7, "keys": [{"t": 0}, {"t": 1, "at": [0, 0.12, 0], "glow": 2}]},
+    {"part": "river0", "when": "busy", "seconds": 0.8, "delay": 0.0, "keys": [{"t": 0, "glow": 0.4}, {"t": 0.5, "glow": 2.2}, {"t": 1, "glow": 0.4}]},
+    {"part": "river1", "when": "busy", "seconds": 0.8, "delay": 0.15, "keys": [{"t": 0, "glow": 0.4}, {"t": 0.5, "glow": 2.2}, {"t": 1, "glow": 0.4}]},
+    {"part": "river2", "when": "busy", "seconds": 0.8, "delay": 0.3, "keys": [{"t": 0, "glow": 0.4}, {"t": 0.5, "glow": 2.2}, {"t": 1, "glow": 0.4}]},
+    {"part": "eyes", "when": "busy", "seconds": 0.24, "keys": [{"t": 0}, {"t": 0.3, "at": [0.02, 0.01, 0]}, {"t": 0.7, "at": [-0.02, -0.01, 0]}, {"t": 1}]},
+    {"part": "lids", "when": "done", "seconds": 1.4, "keys": [{"t": 0, "at": [0, 0.15, -0.06]}, {"t": 0.5, "at": [0, 0.05, -0.02]}, {"t": 0.6, "at": [0, 0.11, -0.04]}, {"t": 1}]},
+    {"part": "lake", "when": "done", "seconds": 1.2, "keys": [{"t": 0, "at": [0, 0.12, 0], "glow": 2}, {"t": 1}]}
+  ],
+  "sparks": [
+    {"when": "idle", "at": [0, 1.4, 0], "count": 7, "colors": ["#6b6470", "#8a8290"], "size": 0.16, "speed": 0.12, "up": 0.5, "spread": 0.5, "gravity": -0.1, "seconds": 3.2},
+    {"when": "busy", "at": [0, 1.4, 0], "count": 110, "colors": ["#ffdd55", "#ff8a1f", "#ff4a1f", "#ffffff"], "size": 0.06, "speed": 0.7, "up": 4.4, "spread": 0.6, "gravity": 6.5, "seconds": 1.5},
+    {"when": "press", "at": [0, 1.42, 0], "count": 40, "colors": ["#8a8290", "#b8b0bd"], "size": 0.24, "speed": 0.9, "up": 1.6, "spread": 0.8, "gravity": 0.4, "seconds": 1.6}
+  ],
+  "sounds": [
+    {"when": "press", "wave": "sine", "from": 70, "to": 44, "seconds": 1.1, "volume": 0.9},
+    {"when": "press", "wave": "noise", "from": 240, "to": 90, "seconds": 1, "volume": 0.8},
+    {"when": "busy", "wave": "noise", "from": 700, "to": 260, "seconds": 0.35, "every": 0.3, "volume": 0.35},
+    {"when": "busy", "wave": "sine", "from": 90, "to": 60, "seconds": 0.3, "every": 0.45, "volume": 0.5},
+    {"when": "done", "wave": "sawtooth", "from": 130, "to": 70, "seconds": 0.9, "delay": 0.4, "volume": 0.3}
+  ]
+}

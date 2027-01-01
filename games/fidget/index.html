@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fidget</title>
+<style>
+  @font-face { font-family: "Dela Gothic One"; src: url(display.woff2) format("woff2"); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060c; color: #fff; font: 600 17px/1.4 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  h1 { position: fixed; left: 20px; top: 16px; margin: 0; font: 400 clamp(20px, 4vw, 30px)/1.1 "Dela Gothic One", sans-serif; text-shadow: 0 2px 12px #000; pointer-events: none; }
+  #press { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); translate: -50% 0; border: 0; border-radius: 14px; padding: 14px 26px; background: #ff4b1f; color: #14181b; font: inherit; font-size: 19px; cursor: pointer; } #press:disabled { opacity: .55; cursor: default; } #press:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  #problems { position: fixed; inset: 0; margin: 0; padding: 24px; overflow: auto; background: #2a0d10; color: #ffd9d2; white-space: pre-wrap; font: 500 15px/1.6 ui-monospace, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The fidget in 3D. Drag to look at it from all sides."></canvas>
+<h1 id="name"></h1>
+<button id="press" type="button" hidden></button>
+<pre id="problems" role="alert" hidden></pre>
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>

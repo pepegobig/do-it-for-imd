@@ -15,7 +15,7 @@ export const nice = (v: bigint) => { const n = Number(v) / 1e18; return n.toLoca
 
 export interface Pressed { ok: boolean; note: string; link: string; /** the same press can be sent again in a moment */ wait: boolean }
 /** One free swap: a hit on the ping-pong ball, or a turn of a toy. What comes back stays in the pot, and no wallet is needed. */
-export async function freePress(what: "hit" | Toy): Promise<Pressed> {
+export async function freePress(what: "hit" | Toy | (string & {})): Promise<Pressed> {
   const no = (note: string, wait = false): Pressed => ({ ok: false, note, link: "", wait });
   try {
     const id = pressId(what);

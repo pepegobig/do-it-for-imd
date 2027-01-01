@@ -15,15 +15,17 @@ import { CATALOG, EARLY, EARLY_FREE, findGame, GAME_IDS, HIDDEN, ownHost } from 
 import { BUDGET, DAY_MOST, LEAST_SENT, OWN_RULES, type Rule, SENT_MOST, shortAddress, worth } from "../shared/earn.ts";
 import { type Live, type PlayRule, type Round, type Side, until } from "../shared/hookplay.ts";
 import { back, type Ball, clock as rallyClock, FRESH, fuller, hit, isHeavy, land, LOST_MS, type Rally, type RallyView, wakeAt } from "../shared/rally.ts";
-import { isToy, rested, seen, STILL, type Toy, type Toys, turned } from "../shared/toys.ts";
+import type { Fidget, Standing } from "../shared/fidget.ts";
+import { isToy, pressed, released, rested, seen, seenAll, STILL, type Toys, turned, type Turns } from "../shared/toys.ts";
 import { earnedIn, type Kings, kingsOf, type PaidRound, REIGN_MS } from "../shared/kings.ts";
 import { gamePool } from "../shared/token.ts";
 import { idOf } from "../shared/uniswap.ts";
+import { IN_PARK } from "../shared/rows.ts";
 import { PRICE } from "../shared/x402.ts";
 import { freeOrder } from "./free.ts";
 import { dayOf, imd, network } from "./lib.ts";
 import { type Level, LevelError, MOST_LEVELS, readLevel } from "./levels.ts";
-import { type Grow, jobView, levelJob, levelsIn, madeGame, openOrder, OrderError, orderStatus, own, payOrder } from "./orders.ts";
+import { type Grow, jobView, levelJob, levelsIn, madeFidget, madeGame, openOrder, OrderError, orderStatus, own, payOrder } from "./orders.ts";
 
 interface Env { ARCADE: DurableObjectNamespace<Arcade>; ASSETS: Fetcher; FREE_WALLET: string; FREE_KEY?: string }
 
@@ -72,6 +74,7 @@ export class Arcade extends DurableObject<Env> {
       "tickets (id TEXT PRIMARY KEY, job TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)", // a browser's name for its free order. job: empty until it is sent
       "asked (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT, nonce INTEGER, answer TEXT, raw TEXT)", // a browser's name for each press of a free button, and how it ended
       "made (job TEXT PRIMARY KEY, at INTEGER NOT NULL, game TEXT NOT NULL)", // finished visitor games, as JSON of Made
+      "fidgets (job TEXT PRIMARY KEY, at INTEGER NOT NULL, text TEXT NOT NULL)", // finished fidgets that visitors ordered, as JSON of Fidget. text: empty when the description breaks the rules
       "levels (job TEXT PRIMARY KEY, game TEXT NOT NULL, at INTEGER NOT NULL, id TEXT NOT NULL, level TEXT NOT NULL)", // levels that players added to those games, as JSON of Level. job: the order of the level
       // Rounds in play to earn games, with the game's rule. payout: null while the round runs, '' when its tokens wait, and then the id of their payment in "asked".
       // The pools of visitors' games in the arcade's hook (../../hook). n: the game's number there. The owner's games have theirs in the catalog.
@@ -528,11 +531,11 @@ export class Arcade extends DurableObject<Env> {
   }
   private rally(): RallyView {
     const now = Date.now(), was = this.ctx.storage.kv.get<Rally>(RALLY) ?? FRESH, r = rallyClock(was, fuller(...this.sides()), now);
-    return r === was ? { ...r, now, toys: this.toys() } : this.serve(r);
+    return r === was ? { ...r, now, toys: this.toys(), fidgets: this.turns() } : this.serve(r);
   }
   /** Keeps the rally, tells every page that watches, and plans when to look again. */
   private serve(r: Rally): RallyView {
-    const view = { ...r, now: Date.now(), toys: this.toys() };
+    const view = { ...r, now: Date.now(), toys: this.toys(), fidgets: this.turns() };
     this.ctx.storage.kv.put(RALLY, r); this.tell(RALLY, view);
     this.ctx.waitUntil(this.wake(wakeAt(r)));
     return view;
@@ -559,13 +562,20 @@ export class Arcade extends DurableObject<Env> {
   // ── the door and the toys of the front page (../shared/toys.ts) ──
   private toys(): Toys { return seen(this.ctx.storage.kv.get<Toys>("toys") ?? STILL, Date.now()); }
   private showToys(t: Toys) { this.ctx.storage.kv.put("toys", t); this.tell(RALLY, this.rally()); }
+  private turns(): Turns { return seenAll(this.ctx.storage.kv.get<Turns>("turns") ?? {}, Date.now()); }
+  private showTurns(t: Turns) { this.ctx.storage.kv.put("turns", t); this.tell(RALLY, this.rally()); }
+  // ── the fidgets that visitors ordered (../shared/fidget.ts) ──
+  /** The newest ones, which stand in the park. */
+  standing(): Standing[] { return this.ctx.storage.sql.exec<{ job: string; at: number; text: string }>("SELECT job, at, text FROM fidgets WHERE text != '' ORDER BY at DESC LIMIT 40").toArray().filter((r) => !HIDDEN.includes(r.job)).slice(0, IN_PARK).map((r) => ({ job: r.job, added: new Date(r.at).toISOString().slice(0, 10), fidget: JSON.parse(r.text) as Fidget })); }
+  /** "in" the park, "refused" when its description breaks the rules, or null while nobody has looked at it. */
+  standsAs(job: string): "in" | "refused" | null { const r = this.ctx.storage.sql.exec<{ text: string }>("SELECT text FROM fidgets WHERE job = ?", job).toArray()[0]; return r ? (r.text && !HIDDEN.includes(job) ? "in" : "refused") : null; }
   /** One free turn. It swaps the coin of which the pot has more, so the two sides stay even. */
-  async toyForFree(visitor: string, id: string, toy: Toy) {
-    const again = this.ctx.storage.sql.exec("SELECT 1 FROM asked WHERE id = ?", id).toArray().length > 0, who = nameOf(visitor), busy = this.toys()[toy].on; // the same press again gets the first answer, and it is no second turn
+  async toyForFree(visitor: string, id: string, toy: string) { // a toy of ours, or the order of a fidget
+    const again = this.ctx.storage.sql.exec("SELECT 1 FROM asked WHERE id = ?", id).toArray().length > 0, who = nameOf(visitor), ours = isToy(toy), busy = ours ? this.toys()[toy].on : this.turns()[toy]?.on; // the same press again gets the first answer, and it is no second turn
     if (busy && !again) return { problem: `${busy.who} was faster. wait until ethereum confirms.`, status: 409 };
-    if (!again) this.showToys(turned(this.toys(), toy, who, Date.now()));
+    if (!again) { if (ours) this.showToys(turned(this.toys(), toy, who, Date.now())); else this.showTurns(pressed(this.turns(), toy, who, Date.now())); }
     const done = await this.pay(visitor, id, fuller(...this.sides()) === "right" ? ["sell", "buy"] : ["buy", "sell"], (key, what, sent, meter) => freeSwap(key, what === "sell", sent, meter));
-    if (!again) this.showToys(rested(this.toys(), toy, who, Date.now(), !("problem" in done) && done.sure));
+    const sure = !("problem" in done) && done.sure; if (!again) { if (ours) this.showToys(rested(this.toys(), toy, who, Date.now(), sure)); else this.showTurns(released(this.turns(), toy, who, Date.now(), sure)); }
     return done;
   }
   private finish(how: "land" | "back") {
@@ -713,7 +723,11 @@ export class Arcade extends DurableObject<Env> {
       ...building.map(async (o) => {
         const j = await jobView(o.job);
         if (j.hook || j.play) this.number(o.job);
-        if (j.playable && j.kind !== "level") {
+        if (j.playable && j.kind === "fidget") {
+          const { fidget, problems } = await madeFidget(o.job);
+          sql.exec("INSERT INTO fidgets VALUES (?, ?, ?) ON CONFLICT DO NOTHING", o.job, now, fidget ? JSON.stringify(fidget) : "");
+          log(fidget ? "fidget_added" : "fidget_refused", { job: o.job, name: fidget?.name ?? null, problems: problems.slice(0, 5) });
+        } else if (j.playable && (j.kind === "game" || j.kind === "remix")) {
           const game = await madeGame(o.job, j.kind);
           sql.exec("INSERT INTO made VALUES (?, ?, ?) ON CONFLICT DO NOTHING", o.job, now, JSON.stringify(game));
           log("game_added", { job: o.job, name: game.name });
@@ -866,11 +880,12 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
     const body = await read(request, 200), visitor = await visitorOf(request);
     if (!isId(body?.id)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
     const { id, game, back, toy } = body as { id: string; game?: unknown; back?: unknown; toy?: unknown };
-    if (toy !== undefined && !isToy(toy)) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
+    if (toy !== undefined && !isToy(toy) && !(typeof toy === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(toy) && (await arcade.standsAs(toy)) === "in")) return answer({ problem: "this page is old. please refresh it and try again." }, 400);
     if (game && !(typeof game === "string" && /^[a-z0-9-]{1,40}$/.test(game))) return answer({ problem: "This game has no pool." }, 400);
-    const done = toy ? await arcade.toyForFree(visitor, id, toy) : game ? await arcade.swapForFree(visitor, id, back === true, game as string) : await arcade.hitForFree(visitor, id); // without a game or a toy, it is a hit of the ball
+    const done = toy ? await arcade.toyForFree(visitor, id, toy as string) : game ? await arcade.swapForFree(visitor, id, back === true, game as string) : await arcade.hitForFree(visitor, id); // without a game or a toy, it is a hit of the ball
     return "problem" in done ? answer({ problem: done.problem, coin: done.coin }, done.status) : answer(done);
   }
+  if (path === "/api/fidgets") return answer({ fidgets: await arcade.standing() });
   const watch = /^\/api\/live\/([0-9a-f-]{36}|rally)$/.exec(path);
   if (watch && request.headers.get("upgrade") === "websocket") {
     if (request.headers.get("origin") !== new URL(request.url).origin) return answer({ error: "same_origin_only" }, 403);
@@ -917,6 +932,7 @@ async function api(request: Request, env: Env, path: string): Promise<Response> 
   if (job && request.method === "GET") {
     if (!(await arcade.knows(job[1]!))) return answer({ problem: "This order was not made here." }, 404);
     const view = await jobView(job[1]!);
+    if (view.kind === "fidget" && view.playable) return answer({ ...view, stands: (await arcade.standsAs(job[1]!)) ?? "waiting" });
     return answer(view.of && view.state === "completed" ? { ...view, level: await arcade.levelState(job[1]!) } : view);
   }
   const known = /^\/api\/known\/([^/]+)$/.exec(path); // asked by the host of visitor games (../../play/made.js)

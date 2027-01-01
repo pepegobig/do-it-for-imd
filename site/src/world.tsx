@@ -7,6 +7,7 @@ import { type Game, hooked, FEATURED, remixable } from "../shared/catalog.ts";
 import { ago, called } from "../shared/kings.ts";
 import { age, rowsOf } from "../shared/rows.ts";
 import type { State } from "../shared/types.ts";
+import type { Standing } from "../shared/fidget.ts";
 import { isToy, type Toy } from "../shared/toys.ts";
 import { count, useArcade, useGames } from "./arcade.tsx";
 import { useRally } from "./court.tsx";
@@ -18,7 +19,8 @@ import type { Space, Spot } from "./world/space.ts";
 import type { Tile } from "./world/wall.ts";
 
 /** A browser that draws 3D without a graphics card would stand still for half a minute, so it gets the plain list. #room and #test ask for the room anyway. */
-const drawable = () => { try { const c = document.createElement("canvas"), g = c.getContext("webgl2", { failIfMajorPerformanceCaveat: !/^#(room|test)$/.test(location.hash) }) as WebGL2RenderingContext | null, soft = !location.hash && /swiftshader|llvmpipe|software|basic render/i.test(String(g?.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? 7937))); g?.getExtension("WEBGL_lose_context")?.loseContext(); return !!g && !soft; } catch { return false; } };
+const drawable = () => { try { const c = document.createElement("canvas"), g = c.getContext("webgl2", { failIfMajorPerformanceCaveat: !/^#(room$|test$|see-)/.test(location.hash) }) as WebGL2RenderingContext | null, soft = !location.hash && /swiftshader|llvmpipe|software|basic render/i.test(String(g?.getParameter(g.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? 7937))); g?.getExtension("WEBGL_lose_context")?.loseContext(); return !!g && !soft; } catch { return false; } };
+const asks = () => /^#see-([0-9a-f-]{36})$/.exec(location.hash)?.[1]; // the progress page of a fidget leads straight to it
 let been = false; // somebody who comes back from a game is still in the hall. A fresh page starts at the door
 const tileOf = (g: Game, state: State | undefined, note: string): Tile => ({ id: g.id, name: g.name, art: g.art ?? null, note, king: g.earn?.king ? called(g.earn.king) : null, tokens: g.earn?.king?.tokens.toLocaleString("en-US") ?? "", earn: !!g.earn, hook: hooked(g), star: g.id === FEATURED });
 const NEAR: Partial<Record<Spot, string>> = { table: "Hit the ball", sign: "Spin the sign", gong: "Hit the gong", wave: "Send Adam surfing", slot: "Pull the lever", van: "Climb into the van", pot: "Donate", game: "Commission a game", hook: "Commission fidget game", kings: "See the leaderboard" };
@@ -33,15 +35,15 @@ export function World() {
 
 function Room({ fail }: { fail: () => void }) {
   const state = useArcade(), games = useGames(), rally = useRally(), client = useQueryClient(), go = useNavigate();
-  const canvas = useRef<HTMLCanvasElement>(null), bubble = useRef<HTMLParagraphElement>(null), space = useRef<Space | null>(null), pot = useRef<HTMLDialogElement>(null), swap = useRef<HTMLDialogElement>(null), label = useRef<HTMLSpanElement>(null), lines = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(new Set<string>()), filled = useRef(false);
+  const canvas = useRef<HTMLCanvasElement>(null), bubble = useRef<HTMLParagraphElement>(null), space = useRef<Space | null>(null), pot = useRef<HTMLDialogElement>(null), swap = useRef<HTMLDialogElement>(null), label = useRef<HTMLSpanElement>(null), lines = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(new Set<string>()), filled = useRef(false), standing = useRef<Promise<Standing[]>>(Promise.resolve([]));
   const [phase, setPhase] = useState<"load" | "door" | "walk" | "in">("load"), [picked, setPicked] = useState<Tile | null>(null), [near, setNear] = useState<Spot | null>(null), [news, setNews] = useState<News[]>([]), [gold, setGold] = useState(golden), [quiet, setQuiet] = useState(false), [slow, setSlow] = useState(false), [note, setNote] = useState(""), [hint, setHint] = useState(false), [seated, setSeated] = useState(false), [made, setMade] = useState(false); // made: the space is there and can be furnished
   const own = useOwnSwap(setNote, () => space.current?.cheer());
 
   const tell = useCallback((text: string, link = "", busy = false) => { const id = Date.now() + Math.random(); setNews((n) => [...n.filter((x) => x.busy).slice(-1), { id, text, link, busy }]); if (!busy) setTimeout(() => setNews((n) => n.filter((x) => x.id !== id)), 11_000); return id; }, []);
   /** Ethereum takes one swap after the other from the same visitor, so the next one waits here until the one before is over. */
-  const press = useCallback((what: "hit" | Toy) => {
+  const press = useCallback((what: "hit" | Toy | (string & {}), starts = STARTS[what as Toy] ?? "") => {
     if (waiting.current.has(what)) return;
-    waiting.current.add(what); const behind = waiting.current.size > 1, id = tell(behind ? `${STARTS[what].split(/[!.]/)[0]}! Your last swap is still on its way, and this one goes next.` : STARTS[what], "", true);
+    waiting.current.add(what); const behind = waiting.current.size > 1, id = tell(behind ? `${starts.split(/[!.]/)[0]}! Your last swap is still on its way, and this one goes next.` : starts, "", true);
     lines.current = lines.current.then(async () => {
       let out = await freePress(what); for (let i = 0; i < 4 && out.wait; i++) { await new Promise((ok) => setTimeout(ok, 5000)); out = await freePress(what); }
       waiting.current.delete(what); setNews((n) => n.filter((x) => x.id !== id)); const text = out.note.replace(/^\w/, (c) => c.toUpperCase()); tell(what === "door" && !out.ok ? `The door is open. No swap this time: ${out.note}` : text, out.link); if (out.ok) { space.current?.sound.good(); void client.invalidateQueries({ queryKey: ["state"] }); }
@@ -54,16 +56,18 @@ function Room({ fail }: { fail: () => void }) {
     if (what === "door") { if (phase !== "door") return; if (!golden()) press("door"); return void s.enter(); }
     if (what === "table") { if (!s.canHit || waiting.current.has("hit")) return void tell(rally?.r.ball ? `${rally.r.ball.who} hit it. Wait until the ball lands.` : "The ball is on its way."); s.play("table"); return press("hit"); }
     if (isToy(what)) { s.play(what); if (rally?.r.toys?.[what].on && !waiting.current.has(what)) return void tell(`${rally.r.toys[what].on!.who} did it a moment ago. The next swap can go when Ethereum has confirmed that one.`); return press(what); }
+    if (what.startsWith("f:")) { const job = what.slice(2), about = s.about(what); s.play(what as `f:${string}`); const on = rally?.r.fidgets?.[job]?.on; if (on && !waiting.current.has(job)) return void tell(`${on.who} did it a moment ago. The next swap can go when Ethereum has confirmed that one.`); return press(job, `${about?.name ?? "Here it goes"}! It goes on until Ethereum confirms your swap.`); }
     if (what === "van") return void s.climb(true);
     if (what === "pot") return void pot.current?.showModal(); if (what === "game") return void go({ to: "/make" }); if (what === "hook") return void go({ to: "/make", search: { kind: "hook" } }); if (what === "kings") return void go({ to: "/leaderboard" });
   };
 
   useEffect(() => {
     let dead = false; const el = canvas.current!; document.body.dataset.page = "space";
+    standing.current = Promise.race([fetch("/api/fidgets").then((r) => r.json() as Promise<{ fidgets?: Standing[] }>).then((r) => r.fidgets ?? []), new Promise<Standing[]>((ok) => setTimeout(() => ok([]), 6000))]).catch(() => []); // without them the park opens as well
     void import("./world/space.ts").then(async ({ Space: Made }) => {
       if (dead) return; const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, tag = () => label.current;
       const s = new Made(el, { act: (w) => act.current(w), pick: setPicked, near: setNear, seated: setSeated, slow: () => setSlow(true), hover: (text, x, y) => { const l = tag(); if (!l) return; l.hidden = !text; if (text) { l.textContent = text; l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; } }, phase: (p) => { if (p === "in") { been = true; try { if (!localStorage.getItem("imd-hall")) { localStorage.setItem("imd-hall", "1"); setHint(true); setTimeout(() => setHint(false), 12_000); } } catch { /* private window */ } } setPhase(p); } }, calm);
-      space.current = s; setMade(true); setQuiet(s.sound.quiet); await s.start(been, golden()); if (dead) return; if (!been) setPhase("door"); if (location.hash === "#test") Object.assign(window, { space: s });
+      space.current = s; setMade(true); setQuiet(s.sound.quiet); if (asks()) been = true; await s.start(been, golden()); if (dead) return; if (!been) setPhase("door"); if (location.hash === "#test") Object.assign(window, { space: s });
     }).catch((e) => { console.error(e); if (!dead) fail(); });
     const stop = onGolden(() => { setGold(true); space.current?.golden(true); });
     return () => { dead = true; stop(); setMade(false); delete document.body.dataset.page; space.current?.stop(); space.current = null; };
@@ -71,11 +75,11 @@ function Room({ fail }: { fail: () => void }) {
 
   // the wall is hung once, when the numbers are here, so that no game moves away under a finger
   useEffect(() => {
-    if (filled.current) return; const hang = (s: State | undefined) => { if (!space.current || filled.current) return; filled.current = true; const rows = rowsOf(games, s?.plays ?? {}), now = Date.now(), plays = (g: Game) => count(s?.plays[g.id] ?? 0, "play"); void space.current.furnish({ top: rows.top.map((g) => tileOf(g, s, plays(g))), fresh: rows.fresh.map((g) => tileOf(g, s, age(g.added!, now))), all: rows.all.map((g) => tileOf(g, s, plays(g))) }).catch((e) => { console.error(e); fail(); }); };
+    if (filled.current) return; const hang = (s: State | undefined) => { if (!space.current || filled.current) return; filled.current = true; const rows = rowsOf(games, s?.plays ?? {}), now = Date.now(), plays = (g: Game) => count(s?.plays[g.id] ?? 0, "play"); void space.current.furnish({ top: rows.top.map((g) => tileOf(g, s, plays(g))), fresh: rows.fresh.map((g) => tileOf(g, s, age(g.added!, now))), all: rows.all.map((g) => tileOf(g, s, plays(g))) }, standing.current).then(() => { const job = asks(); if (job) space.current?.visit(`f:${job}`); }).catch((e) => { console.error(e); fail(); }); };
     if (!made) return; if (state) return hang(state); const late = setTimeout(() => hang(undefined), 7000); return () => clearTimeout(late); // without the numbers there is no row of the most played games
   }, [state, games, made, fail]);
   useEffect(() => { if (space.current && state) space.current.count({ pool: ([["IMD", state.pool?.total], ["$imdUSD", state.pool?.imdusd], ["ETH", state.pool?.eth], ["$DOITFORIMD", state.pool?.token]] as const).map(([name, have]) => ({ name, have: brief(have) })), kings: (state.kings?.top ?? []).map((k, i) => ({ place: i + 1, who: called(k), tokens: k.tokens.toLocaleString("en-US") })), news: state.kings?.news ? `${called(state.kings.news)} took ${games.find((g) => g.id === state.kings?.news?.game)?.name.split(":")[0] ?? "a crown"} ${ago(state.kings.news.at, Date.now())}` : null }); }, [state, games, phase]);
-  useEffect(() => { if (space.current) { space.current.rally = rally; space.current.toys = rally?.r.toys ?? null; } }, [rally, phase]);
+  useEffect(() => { if (space.current) { space.current.rally = rally; space.current.toys = rally?.r.toys ?? null; space.current.fidgets = rally?.r.fidgets ?? {}; } }, [rally, phase]);
   useEffect(() => { // the bubble stays at his mouth
     if (phase !== "door") return; let raf = 0; const follow = () => { raf = requestAnimationFrame(follow); const b = bubble.current, s = space.current; if (b && s) { const m = s.mouth(); b.style.transform = `translate(${Math.round(m.x)}px, ${Math.round(m.y)}px)`; } }; follow(); return () => cancelAnimationFrame(raf);
   }, [phase]);
@@ -97,7 +101,7 @@ function Room({ fail }: { fail: () => void }) {
       {phase === "in" && <>
         {hint && !seated && <p className="hint-in" role="status">Drag to look around. Tap the floor, a toy or a game to go there. W, A, S and D work too.</p>}
         {seated && <button type="button" className="button here out" onClick={() => space.current?.climb(false)}>Climb out<kbd>E</kbd></button>}
-        {near && !picked && !seated && <button type="button" className="button here" onClick={() => act.current(near)}>{NEAR[near]}<kbd>E</kbd></button>}
+        {near && !picked && !seated && <button type="button" className="button here" onClick={() => act.current(near)}>{NEAR[near] ?? space.current?.about(near)?.button}<kbd>E</kbd></button>}
         {picked && game && <section className="picked" aria-label={game.name}>
           <h2>{game.name}</h2><p>{game.line}</p>
           <p className="facts">{game.earn && <span className="pay">Play to earn</span>}{hooked(game) && <span className="hook">v4 hook</span>}{picked.king && <span className="king"><Crown />{picked.king} {picked.tokens}</span>}<span>{count(state?.plays[game.id] ?? 0, "play")}</span></p>

@@ -1,0 +1,57 @@
+{
+  "format": 1, "name": "Frog in the Box", "button": "Turn the crank",
+  "parts": [
+    {"shape": "box", "size": [1.24, 0.1, 1.24], "at": [0, 0.05, 0], "round": 0.04, "color": "#3a1d5c"},
+    {"shape": "box", "size": [1.1, 0.92, 0.07], "at": [0, 0.56, 0.515], "round": 0.02, "color": "#e8354f", "pattern": {"kind": "stripes", "color": "#ffd34d", "size": 0.22}, "copies": {"count": 4, "turn": [0, 90, 0]}},
+    {"shape": "ball", "size": 0.075, "at": [0.56, 0.14, 0.56], "look": "metal", "color": "#ffc24a", "copies": {"count": 4, "turn": [0, 90, 0]}},
+    {"shape": "box", "size": [0.1, 1.0, 0.1], "at": [0.55, 0.58, 0.55], "round": 0.03, "look": "metal", "color": "#ffc24a", "copies": {"count": 4, "turn": [0, 90, 0]}},
+    {"shape": "plate", "points": [[0.0, 0.13], [-0.032, 0.044], [-0.124, 0.04], [-0.052, -0.017], [-0.076, -0.105], [-0.0, -0.055], [0.076, -0.105], [0.052, -0.017], [0.124, 0.04], [0.032, 0.044]], "size": 0.05, "round": 0.012, "at": [0, 0.58, 0.585], "scale": 1.5, "look": "glow", "color": "#ffe27a", "glow": 0.6},
+    {"id": "lid", "shape": "group", "at": [0, 1.06, -0.53]},
+    {"in": "lid", "shape": "box", "size": [1.2, 0.09, 1.2], "at": [0, 0.02, 0.53], "round": 0.03, "color": "#3a1d5c"},
+    {"in": "lid", "shape": "ball", "size": 0.08, "at": [0, 0.11, 0.95], "look": "metal", "color": "#ffc24a"},
+    {"id": "crank", "shape": "group", "at": [0.62, 0.6, 0]},
+    {"in": "crank", "shape": "can", "size": [0.045, 0.045, 0.16], "turn": [0, 0, 90], "look": "metal", "color": "#d8dee3"},
+    {"in": "crank", "shape": "box", "size": [0.05, 0.34, 0.07], "at": [0.08, 0.14, 0], "round": 0.02, "look": "metal", "color": "#d8dee3"},
+    {"in": "crank", "shape": "pill", "size": [0.05, 0.1], "at": [0.17, 0.29, 0], "turn": [0, 0, 90], "color": "#37c8ff"},
+    {"id": "spring", "shape": "group", "at": [0, 0.12, 0], "scale": [1, 0.16, 1]},
+    {"in": "spring", "shape": "pipe", "points": [[0.17, 0.02, 0.0], [0.106, 0.042, 0.133], [-0.038, 0.064, 0.166], [-0.153, 0.086, 0.074], [-0.153, 0.109, -0.074], [-0.038, 0.131, -0.166], [0.106, 0.153, -0.133], [0.17, 0.175, -0.0], [0.106, 0.197, 0.133], [-0.038, 0.219, 0.166], [-0.153, 0.241, 0.074], [-0.153, 0.264, -0.074], [-0.038, 0.286, -0.166], [0.106, 0.308, -0.133], [0.17, 0.33, -0.0], [0.106, 0.352, 0.133], [-0.038, 0.374, 0.166], [-0.153, 0.396, 0.074], [-0.153, 0.419, -0.074], [-0.038, 0.441, -0.166], [0.106, 0.463, -0.133], [0.17, 0.485, -0.0], [0.106, 0.507, 0.133], [-0.038, 0.529, 0.166], [-0.153, 0.551, 0.074], [-0.153, 0.574, -0.074], [-0.038, 0.596, -0.166], [0.106, 0.618, -0.133], [0.17, 0.64, -0.0], [0.106, 0.662, 0.133], [-0.038, 0.684, 0.166], [-0.153, 0.706, 0.074], [-0.153, 0.729, -0.074], [-0.038, 0.751, -0.166], [0.106, 0.773, -0.133], [0.17, 0.795, -0.0], [0.106, 0.817, 0.133], [-0.038, 0.839, 0.166], [-0.153, 0.861, 0.074]], "size": 0.028, "look": "metal", "color": "#cfd6dc"},
+    {"id": "frog", "shape": "group", "at": [0, 0.5, 0]},
+    {"in": "frog", "shape": "soft", "blend": 0.07, "balls": [[0, 0, 0, 0.25], [-0.13, 0.19, 0.07, 0.115], [0.13, 0.19, 0.07, 0.115], [0, -0.09, 0.12, 0.19]], "look": "toon", "color": "#6fbf45"},
+    {"in": "frog", "shape": "ball", "size": 0.082, "at": [-0.13, 0.21, 0.135], "look": "toon", "color": "#ffffff"},
+    {"in": "frog", "shape": "ball", "size": 0.082, "at": [0.13, 0.21, 0.135], "look": "toon", "color": "#ffffff"},
+    {"in": "frog", "shape": "ball", "size": [0.036, 0.044, 0.025], "at": [-0.125, 0.205, 0.208], "look": "matte", "color": "#111111"},
+    {"in": "frog", "shape": "ball", "size": [0.036, 0.044, 0.025], "at": [0.125, 0.205, 0.208], "look": "matte", "color": "#111111"},
+    {"in": "frog", "shape": "pipe", "points": [[-0.17, -0.035, 0.225], [-0.08, -0.075, 0.3], [0, -0.085, 0.315], [0.08, -0.075, 0.3], [0.17, -0.035, 0.225]], "size": 0.022, "look": "toon", "color": "#b5533c"},
+    {"in": "frog", "shape": "can", "size": [0.0, 0.13, 0.26], "at": [0.02, 0.37, -0.02], "turn": [0, 0, -8], "color": "#ff6fa8", "pattern": {"kind": "dots", "color": "#ffffff", "size": 0.1}},
+    {"in": "frog", "shape": "ball", "size": 0.05, "at": [0.04, 0.51, -0.02], "look": "glow", "color": "#ffe27a", "glow": 1}
+  ],
+  "moves": [
+    {"part": "crank", "when": "idle", "seconds": 4, "keys": [{"t": 0}, {"t": 0.5, "turn": [8, 0, 0]}, {"t": 1}]},
+    {"part": "crank", "when": "press", "seconds": 0.9, "ease": "linear", "keys": [{"t": 0}, {"t": 1, "turn": [1080, 0, 0]}]},
+    {"part": "lid", "when": "press", "seconds": 0.45, "delay": 0.9, "ease": "back", "keys": [{"t": 0}, {"t": 1, "turn": [-118, 0, 0]}]},
+    {"part": "spring", "when": "press", "seconds": 0.5, "delay": 0.92, "ease": "back", "keys": [{"t": 0}, {"t": 1, "scale": [1, 7.4, 1]}]},
+    {"part": "frog", "when": "press", "seconds": 0.5, "delay": 0.92, "ease": "back", "keys": [{"t": 0}, {"t": 1, "at": [0, 0.98, 0]}]},
+    {"part": "frog", "when": "busy", "seconds": 1.1, "keys": [{"t": 0}, {"t": 0.25, "at": [0.16, -0.05, 0], "turn": [0, 0, -16]}, {"t": 0.5, "at": [0, 0.03, 0]}, {"t": 0.75, "at": [-0.16, -0.05, 0], "turn": [0, 0, 16]}, {"t": 1}]},
+    {"part": "spring", "when": "busy", "seconds": 1.1, "keys": [{"t": 0}, {"t": 0.25, "turn": [0, 0, -7]}, {"t": 0.5}, {"t": 0.75, "turn": [0, 0, 7]}, {"t": 1}]},
+    {"part": "frog", "when": "done", "seconds": 0.7, "keys": [{"t": 0, "at": [0, 0.98, 0]}, {"t": 0.25, "at": [0, 1.12, 0]}, {"t": 1}]},
+    {"part": "spring", "when": "done", "seconds": 0.7, "keys": [{"t": 0, "scale": [1, 7.4, 1]}, {"t": 0.25, "scale": [1, 8.2, 1]}, {"t": 1}]},
+    {"part": "lid", "when": "done", "seconds": 1.1, "ease": "bounce", "keys": [{"t": 0, "turn": [-118, 0, 0]}, {"t": 0.5, "turn": [-118, 0, 0]}, {"t": 1}]}
+  ],
+  "sparks": [
+    {"when": "press", "at": [0, 1.3, 0], "delay": 0.95, "count": 60, "colors": ["#ff6fa8", "#ffe27a", "#37c8ff", "#8dff6a"], "size": 0.05, "speed": 1.3, "up": 3.6, "spread": 0.8, "gravity": 6, "seconds": 1.6}
+  ],
+  "sounds": [
+    {"when": "press", "wave": "triangle", "from": 523, "seconds": 0.11, "delay": 0.0, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 587, "seconds": 0.11, "delay": 0.12, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 659, "seconds": 0.11, "delay": 0.24, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 587, "seconds": 0.11, "delay": 0.36, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 698, "seconds": 0.11, "delay": 0.48, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 659, "seconds": 0.11, "delay": 0.6, "volume": 0.3},
+    {"when": "press", "wave": "triangle", "from": 784, "seconds": 0.11, "delay": 0.72, "volume": 0.3},
+    {"when": "press", "wave": "sine", "from": 180, "to": 760, "seconds": 0.35, "delay": 0.92, "volume": 0.6},
+    {"when": "press", "wave": "noise", "from": 900, "to": 2400, "seconds": 0.2, "delay": 0.92, "volume": 0.4},
+    {"when": "busy", "wave": "sine", "from": 320, "to": 470, "seconds": 0.18, "every": 0.55, "volume": 0.2},
+    {"when": "done", "wave": "sine", "from": 700, "to": 220, "seconds": 0.5, "volume": 0.35},
+    {"when": "done", "wave": "noise", "from": 500, "to": 150, "seconds": 0.14, "delay": 0.95, "volume": 0.7}
+  ]
+}
