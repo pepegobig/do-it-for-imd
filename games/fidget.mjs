@@ -1,8 +1,9 @@
 // Makes the two files of games/fidget that come from the arcade's own code: viewer.js (the park's drawing code in a page) and check.mjs (the checker).
 // node games/fidget.mjs         writes them
 // node games/fidget.mjs check   fails when they are old (deploy.sh runs this)
-import fs from "node:fs"; import path from "node:path"; import { createRequire, stripTypeScriptTypes } from "node:module"; import { fileURLToPath, pathToFileURL } from "node:url";
-const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, "../site"), to = path.join(here, "fidget"), { build } = await import(pathToFileURL(path.join(site, "node_modules/vite/dist/node/index.js")).href); void createRequire;
+import fs from "node:fs"; import path from "node:path"; import { stripTypeScriptTypes } from "node:module"; import { fileURLToPath, pathToFileURL } from "node:url";
+const here = path.dirname(fileURLToPath(import.meta.url)), site = path.join(here, "../site"), to = path.join(here, "fidget"), { build } = await import(pathToFileURL(path.join(site, "node_modules/vite/dist/node/index.js")).href);
+process.chdir(site); // the build looks for its settings in the folder where it starts
 const made = await build({ root: site, configFile: false, logLevel: "error", publicDir: false, build: { write: false, minify: true, target: "es2022", lib: { entry: path.join(site, "src/fidget-viewer.ts"), formats: ["es"], fileName: "viewer" } } }), viewer = "// Made from the code of Do It For IMD (MIT) and Three.js (MIT, threejs.org). Do not change this file: the park draws with the same code.\n" + [made].flat()[0].output[0].code;
 const check = "// Checks widget.json with the rules of the park. Do not change this file: the park uses the same rules.\n//   node check.mjs [file]\n" + stripTypeScriptTypes(fs.readFileSync(path.join(site, "shared/fidget.ts"), "utf8"), { mode: "transform" }).trimEnd() + `
 if (import.meta.url === (await import("node:url")).pathToFileURL(process.argv[1] ?? "").href) {
