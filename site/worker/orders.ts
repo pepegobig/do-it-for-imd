@@ -101,7 +101,7 @@ Add an MIT LICENSE file, a README.md that names the controls, and ${COVER} Befor
 }
 
 /** The workshop for fidgets in the public copy of this repository, at a fixed commit (../../games/fidget). An order starts from it. */
-export const WORKSHOP: Source = { repoUrl: "https://github.com/pepegobig/do-it-for-imd.git", baseCommit: "0000000000000000000000000000000000000000" };
+export const WORKSHOP: Source = { repoUrl: "https://github.com/pepegobig/do-it-for-imd.git", baseCommit: "ed4a2960ed2327d5ccb851a81469be08b2144616" };
 /** What each look means, because an agent cannot guess it. */
 const LOOKING: Record<string, string> = {
   "Shiny toy": "Shiny toy: glossy plastic in strong colours, with some gold", Cartoon: 'Cartoon: figures and shapes with the look "toon", big eyes, simple colours', "Wood and brass": "Wood and brass: matte browns, brass metal, like an old fairground machine", Neon: "Neon: dark body, glowing lines and signs in two or three colours", "Soft and round": "Soft and round: pillows, blobs and pastel colours, no sharp edges",
