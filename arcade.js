@@ -4,7 +4,7 @@
 //   swap()          opens the arcade's swap window. Only while state.arcade is true
 import { COOLDOWN_MS, fresh, move as step, playState, roundFor, run } from "./engine.js";
 
-const asked = new URLSearchParams(location.search), set = window.SETTINGS;
+const set = window.SETTINGS, asked = new URLSearchParams(set.choose ? location.search : ""); // only the working page listens to the address. A finished game is one game
 export const settings = { ...set, kind: asked.get("kind") ?? set.kind, size: Number(asked.get("size") ?? set.size) };
 const listeners = new Set(), arcade = window.GameSwap;
 let state = null;

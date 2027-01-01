@@ -19,7 +19,7 @@ game's own pool. The arcade makes the swaps, counts the moves, runs the rules an
 
 ## Files
 
-- `index.html`: the settings (`kind`, `size`), the buttons, the words and the sounds. `?kind=boat&size=1` shows another game while you work.
+- `index.html`: the settings (`kind`, `size`), the buttons, the words and the sounds. `?kind=boat&size=1` shows another game while you work, as long as the settings have `choose`. Delete `choose` in a finished game.
 - `scenes.js`: the pictures. Replace them with the world of your game.
 - `arcade.js`: talks to the arcade, or runs a practice round with computer players when there is no arcade. Keep it as it is.
 - `engine.js`: the rules. Keep it as it is, because the arcade counts with the same rules.
@@ -40,10 +40,10 @@ game's own pool. The arcade makes the swaps, counts the moves, runs the rules an
 | `aim` | `boss`: the side that is open now. `boat`: the side that the wave comes from. Otherwise null |
 | `seconds` | until the round ends by itself, or null. A `toy` has no clock: its round ends silently after half a minute without a move |
 | `holder` | `last`: the name of the one who has the crown |
-| `won` | after a round: `left` or `right` (that team), `all`, `last`, or `none` when it is lost or a draw |
+| `won` | after a round: `left` or `right` (that team), `all`, `last`, or `none` when it is lost or a draw. With `last` and only one player nobody wins, and everybody who watches must read that |
 | `youWon`, `yourSide`, `yourMoves` | this player's part in the round |
 | `score` | how many rounds ended with each `won` |
-| `feed` | the last eight moves, newest first: `who`, `side`, and `real` when it was a swap with own coins |
+| `feed` | the last eight moves, newest first: `who`, `side`, `real` when it was a swap with own coins, and `at`, the time in milliseconds. A move is new when its `at` is greater than the last one you saw. One player can make eight equal moves |
 | `pot` | tokens that the arcade can still give to winners, or null |
 | `arcade` | false in practice |
 
