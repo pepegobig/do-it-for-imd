@@ -111,6 +111,6 @@ export function playState(rule , live , you , now ) {
     moves: rule.kind === "toy" || rule.kind === "teams" ? { left: r.a, right: r.b } : null,
     holder: rule.kind === "last" && r.no === live.round.no && r.start !== null ? live.holder : null, won,
     youWon: !!mine && (won === "all" ? mine.left + mine.right >= LEAST_MOVES : won === "last" ? mine.holds && r.p > 1 : won === "left" || won === "right" ? won === side && mine[won] >= LEAST_MOVES : false),
-    yourSide: side, yourMoves: mine ? mine.left + mine.right : 0, score: live.score, feed: live.feed.map((f) => ({ who: f.who, side: f.side, real: !!f.real })),
+    yourSide: side, yourMoves: mine ? mine.left + mine.right : 0, score: live.score, feed: live.feed.map((f) => ({ who: f.who, side: f.side, real: !!f.real, at: f.at })),
   };
 }

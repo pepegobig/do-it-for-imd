@@ -21,7 +21,12 @@ function friend(g, x, y, r, color, lean, t, i) {
 function floaters(g, w, h, y, leftX, rightX) {
   const now = performance.now() / 1000;
   marks = marks.filter((m) => (m.t = now - m.from) < 1.6);
-  for (const m of marks) if (m.t > 0) { g.globalAlpha = Math.min(1, 1.6 - m.t); text(g, m.who + (m.real ? " swapped" : ""), (m.side === "left" ? leftX : rightX) + (m.x - 0.5) * w * 0.16, y - m.t * h * 0.1, Math.max(13, w * 0.014), m.side === "left" ? "#ffd3bf" : "#cdf1fb"); g.globalAlpha = 1; }
+  const size = Math.max(13, w * 0.014), taken = []; g.font = `700 ${size}px "Trebuchet MS", sans-serif`;
+  for (const m of [...marks].reverse()) if (m.t > 0) { // the newest name has its place, and an older one goes higher when they would touch
+    const name = m.who + (m.real ? " swapped" : ""), half = g.measureText(name).width / 2 + 5, x = Math.max(half, Math.min(w - half, (m.side === "left" ? leftX : rightX) + (m.x - 0.5) * w * 0.16)); let at = y - m.t * h * 0.1;
+    for (let i = 0; i < 12; i++) { const hit = taken.find((q) => Math.abs(q.x - x) < q.half + half && Math.abs(q.at - at) < size * 1.15); if (!hit) break; at = hit.at - size * 1.16; } taken.push({ x, half, at });
+    g.globalAlpha = Math.min(1, 1.6 - m.t); text(g, name, x, at, size, m.side === "left" ? "#ffd3bf" : "#cdf1fb"); g.globalAlpha = 1;
+  }
 }
 
 const SCENES = {
@@ -83,12 +88,12 @@ const SCENES = {
   teams(g, w, h, t, s) {
     sky(g, w, h, "#1f3a5f", "#e0a458"); const u = Math.min(w / 9, h / 6.5), ground = h * 0.6; g.fillStyle = "#3b4a3a"; g.fillRect(0, ground, w, h);
     for (const [side, x, color] of [["left", w * 0.32, LEFT], ["right", w * 0.68, RIGHT]]) { const tall = glide(side, s.moves[side] ? s[side] : 0.04) * u * 2.2 + u * 0.12; round(g, x - u * 0.7, ground - tall, u * 1.4, tall, u * 0.12, "#0004"); round(g, x - u * 0.62, ground - tall, u * 1.24, tall, u * 0.1, color); friend(g, x, ground - tall - u * 0.52, u * 0.42, color, side === "left" ? 0.2 : -0.2, t, side === "left" ? 0 : 2); text(g, String(s.moves[side]), x, ground + u * 0.5, Math.max(18, u * 0.42)); }
-    floaters(g, w, h, ground - u * 2.6, w * 0.32, w * 0.68);
+    floaters(g, w, h, ground - u * 1.3, w * 0.32, w * 0.68);
   },
   goal(g, w, h, t, s) {
     sky(g, w, h, "#12323b", "#5fa38a"); const u = Math.min(w / 9, h / 6.5), y = h * 0.6;
     for (const [side, x, color] of [["left", w * 0.33, LEFT], ["right", w * 0.67, RIGHT]]) { const full = glide(side, s[side]), tall = u * 2.2; round(g, x - u * 0.8, y - tall, u * 1.6, tall, u * 0.22, "#fff2"); if (full > 0.01) round(g, x - u * 0.7, y - (tall - u * 0.1) * full, u * 1.4, (tall - u * 0.1) * full, u * 0.16, full > 0.995 ? "#ffd84d" : color); text(g, `${Math.round(full * 100)}%`, x, y + u * 0.5, Math.max(18, u * 0.4)); }
-    floaters(g, w, h, y - u * 2.3, w * 0.33, w * 0.67);
+    floaters(g, w, h, y - u * 1.1, w * 0.33, w * 0.67);
   },
 };
 export function draw(g, w, h, t, s, kind, most) { SCENES[kind](g, w, h, t, s, most); shake *= 0.9; }

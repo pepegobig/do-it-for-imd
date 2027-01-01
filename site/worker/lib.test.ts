@@ -481,6 +481,13 @@ test("the open hook games: a toy never ends and never pays, two teams count move
   const goal: PlayRule = { kind: "goal", size: 0, win }; let g = fresh(goal, 1, T0), n = 0; while (n < 40) g = moveIn(goal, g, "left", T0 + n++ * 1000, n === 1); assert.equal(g.end, null); const s = playState(goal, { ...still, round: g, now: T0 + 40_000 }, null, T0 + 40_000); assert.deepEqual([s.left, s.right], [1, 0]);
   while (!g.end) g = moveIn(goal, g, "right", T0 + n++ * 1000, false); assert.equal(g.end.won, "all"); assert.equal(run(goal, moveIn(goal, fresh(goal, 1, T0), "left", T0, true), T0 + 200_000).end!.won, "none");
 });
+test("a game can tell a repeated move from an old one, and orders from existing code warn about package files", () => {
+  const rule: PlayRule = { kind: "last", size: 0, win: 50 }, same = Array.from({ length: 8 }, (_, i) => ({ who: "Moss", side: "left" as Side, at: T0 + (8 - i) * 2000 })), round = moveIn(rule, fresh(rule, 1, T0), "left", T0, true);
+  const feed = playState(rule, { round, feed: same, score: { left: 0, right: 0, all: 0, last: 0, none: 0 }, holder: "Moss", now: T0 }, null, T0).feed; assert.deepEqual(feed.map((f) => f.at), same.map((f) => f.at)); assert.equal(new Set(feed.map((f) => f.at)).size, 8);
+  const play = (playOrder({ idea: "Little dragons steal a warm egg.", play: rule }).input as { objective: string }).objective, remix = (remixOrder({ idea: "Make it a snowy night." }, "Sniper Bossman", { repoUrl: "x", baseCommit: "y" }).input as { objective: string }).objective, game = (gameOrder({ idea: "A penguin delivers fish by sled before the sun goes down." }).input as { objective: string }).objective;
+  for (const text of [play, remix]) assert.match(text, /Do not add or change package\.json, package-lock\.json/); assert.doesNotMatch(game, /package-lock/); // a new repository may have its own packages
+  assert.match(play, /only one player moved, nobody won/); assert.match(play, /580 x 360/);
+});
 test("tug of war: the flag crosses the line of the team that pulls more, then there is a pause", () => {
   const rule: PlayRule = { kind: "tug", size: 0, win: 50 }; let r = fresh(rule, 1, T0), now = T0;
   while (!r.end) { r = moveIn(rule, roundFor(rule, r, now)!, "right", now, now === T0); now += 100; }

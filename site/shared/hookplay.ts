@@ -102,7 +102,8 @@ export interface PlayState {
   kind: PlayKind; phase: "waiting" | "running" | "over"; round: number; players: number; ready: boolean; left: number; right: number; aim: Side | null; seconds: number | null; // until the round ends by itself
   /** toy and teams: the moves of each side in this round. */
   moves: { left: number; right: number } | null;
-  holder: string | null; won: Won | null; youWon: boolean; yourSide: Side | null; yourMoves: number; score: Record<Won, number>; feed: { who: string; side: Side; real: boolean }[];
+  holder: string | null; won: Won | null; youWon: boolean; yourSide: Side | null; yourMoves: number; score: Record<Won, number>; /** at: when, in milliseconds. A game knows a new move by it, also when the same player does the same again. */
+  feed: { who: string; side: Side; real: boolean; at: number }[];
 }
 /** One picture of the round. left and right go from 0 to 1. What they mean depends on the kind (the README of ../../games/hook-games). */
 export function playState(rule: PlayRule, live: Live, you: You | null, now: number): PlayState {
@@ -123,6 +124,6 @@ export function playState(rule: PlayRule, live: Live, you: You | null, now: numb
     moves: rule.kind === "toy" || rule.kind === "teams" ? { left: r.a, right: r.b } : null,
     holder: rule.kind === "last" && r.no === live.round.no && r.start !== null ? live.holder : null, won,
     youWon: !!mine && (won === "all" ? mine.left + mine.right >= LEAST_MOVES : won === "last" ? mine.holds && r.p > 1 : won === "left" || won === "right" ? won === side && mine[won] >= LEAST_MOVES : false),
-    yourSide: side, yourMoves: mine ? mine.left + mine.right : 0, score: live.score, feed: live.feed.map((f) => ({ who: f.who, side: f.side, real: !!f.real })),
+    yourSide: side, yourMoves: mine ? mine.left + mine.right : 0, score: live.score, feed: live.feed.map((f) => ({ who: f.who, side: f.side, real: !!f.real, at: f.at })),
   };
 }

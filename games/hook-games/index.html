@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hook games</title>
 <script>
-// The settings of this game. kind: tug, boss, fires, boat, last, toy, teams or goal. size: 0 quick, 1 normal, 2 long rounds.
-window.SETTINGS = { kind: "tug", size: 0 };
+// The settings of this game. choose: ?kind=boat&size=1 in the address shows another game while you work. Delete it in a finished game.
+// kind: tug, boss, fires, boat, last, toy, teams or goal. size: 0 quick, 1 normal, 2 long rounds.
+window.SETTINGS = { kind: "tug", size: 0, choose: true };
 </script>
 <style>
   :root { --ink: #fdf6e3; --shade: #0d1b2ab8; --left: #ff8a5c; --right: #58c4dd; font: 600 18px/1.35 "Trebuchet MS", "Avenir Next", Verdana, sans-serif; color: var(--ink); }
@@ -18,18 +19,19 @@ window.SETTINGS = { kind: "tug", size: 0 };
   footer { bottom: 0; justify-content: center; gap: 16px; padding-bottom: 20px; } .go { flex: 1; max-width: 340px; border: 0; border-radius: 22px; padding: 20px 12px; font: inherit; font-size: 23px; color: #10202e; background: var(--left); box-shadow: 0 7px 0 #0005; transition: transform .08s, opacity .15s; } #right { background: var(--right); }
   .go:active { transform: translateY(5px); box-shadow: 0 2px 0 #0005; } .go[disabled] { opacity: .45; cursor: default; } .go:focus-visible, .chips button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   #end { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; pointer-events: none; opacity: 0; transform: scale(.94); transition: .25s; text-shadow: 0 3px 16px #000a; } #end.on { opacity: 1; transform: none; } #end b { font-size: clamp(38px, 9vw, 76px); line-height: 1; } #end p { font-size: 21px; }
-  #pot { font-size: 14px; } [hidden] { display: none !important; }
+  @media (forced-colors: active) { .chips > *, .go { border: 2px solid ButtonText; } } @media (max-height: 420px) { header { padding: 8px 12px; } #todo { font-size: 14px; } .go { padding: 11px 8px; font-size: 18px; } footer { padding-bottom: 12px; } }
+  [hidden] { display: none !important; }
   @media (max-width: 620px) { header { padding: 10px 12px; } #title { font-size: 19px; } #todo { font-size: 15px; } .chips > * { font-size: 14px; padding: 6px 11px; } .go { font-size: 19px; padding: 18px 8px; } }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <header>
-  <div><h1 id="title"></h1><p id="todo" role="status"></p></div>
+  <div><h1 id="title"></h1><p id="todo" role="status">Waiting for the round</p></div>
   <div class="chips"><span id="time">–</span><span id="people"></span><button id="swap" title="0.75% of each swap goes into the prize pot.">Swap</button><button id="mute" aria-pressed="false">Sound on</button></div>
 </header>
 <div id="end" role="status"><b></b><p></p></div>
-<footer><button class="go" id="left"></button><button class="go" id="right"></button></footer>
+<footer><button class="go" id="left" disabled></button><button class="go" id="right" disabled></button></footer>
 <script type="module">
 import { move, settings, subscribe, swap } from "./arcade.js";
 import { PLAYS } from "./engine.js";
@@ -56,16 +58,16 @@ addEventListener("keydown", (e) => { const side = { ArrowLeft: "left", ArrowRigh
 $("swap").onclick = swap; $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "Sound off" : "Sound on"; $("mute").setAttribute("aria-pressed", muted); };
 
 subscribe((s) => {
-  // New moves of everybody, also of this player, since the last state.
-  const key = (f) => `${f.who}${f.side}`, old = state?.feed ?? [];
-  if (state) for (let i = 0; i < s.feed.length && !(old.length && s.feed.slice(i).map(key).join() === old.slice(0, s.feed.length - i).map(key).join()); i++) { event(s.feed[i], i); if (i === 0) beep(s.feed[0].side === "left" ? 220 : 262, 0.05, "sine", 0.05); }
-  state = s;
-  $("time").textContent = s.seconds ?? "–"; $("time").hidden = kind === "toy"; $("people").textContent = s.players === 1 ? "1 player" : `${s.players} players`; $("swap").hidden = !s.arcade;
+  // New moves of everybody, also of this player, since the last state. Only the time tells two equal moves of one player apart.
+  const fresh = state ? s.feed.filter((f) => f.at > seen) : []; fresh.forEach(event); if (fresh.length) beep(fresh[0].side === "left" ? 220 : 262, 0.05, "sine", 0.05);
+  seen = s.feed[0]?.at ?? seen; state = s;
+  $("time").textContent = s.seconds ?? "–"; $("time").hidden = kind === "toy"; $("people").textContent = `${s.arcade ? "" : "Practice, "}${s.players === 1 ? "1 player" : `${s.players} players`}`; $("swap").hidden = !s.arcade;
   $("todo").textContent = s.phase === "waiting" && kind !== "toy" ? `${WORDS.todo} Your move starts the round.` : WORDS.todo;
   for (const side of ["left", "right"]) $(side).disabled = !s.ready;
   if (s.phase === "over" && over !== s.round) { over = s.round; for (const [i, f] of (s.won === "none" ? [220, 175] : [392, 494, 587]).entries()) setTimeout(() => beep(f, 0.22), i * 130); }
   $("end").className = s.phase === "over" ? "on" : "";
-  if (s.phase === "over") { $("end").children[0].textContent = s.won === "last" ? `${s.holder ?? "Nobody"} ${s.holder === "You" ? "win" : "wins"}` : WORDS.won[s.won]; $("end").children[1].textContent = s.youWon ? "You won! The next round comes." : "The next round comes."; }
+  const alone = s.won === "last" && s.players < 2; // nobody wins alone, and everybody who watches must read the same
+  if (s.phase === "over") { $("end").children[0].textContent = alone ? "No winner" : s.won === "last" ? `${s.holder ?? "Nobody"} ${s.holder === "You" ? "win" : "wins"}` : WORDS.won[s.won]; $("end").children[1].textContent = alone ? "A win needs two players. The next round comes." : s.youWon ? "You won! The next round comes." : "The next round comes."; }
 });
 const ctx = $("view").getContext("2d");
 (function frame(t) {

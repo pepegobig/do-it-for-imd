@@ -41,9 +41,11 @@ const FINISHED = `What a finished game means here:
 - The first screen shows the name, one sentence on how to play, and a Start button. A round starts within one click or tap.
 - One clear goal, a way to lose, a score with a best score kept in this browser, rising difficulty, and a quick restart.
 - It works with keyboard, mouse and touch, from 360 px wide phones to large screens, and it runs smoothly.
-- Sound effects made in code, with a mute button. Nothing plays before the first click.
+- Sound effects made in code, with a mute button. Nothing plays before the first click or key press.
 - It runs inside a frame that fills the window: no page scroll during play, and no links that leave the game.`;
 
+/** IMD refuses a whole attempt that leaves one of these in a repository that exists (3 of 22 orders until 2027-01-01, 17 to 25 minutes each). */
+const NO_PACKAGES = "Do not add or change package.json, package-lock.json or any other lockfile, and do not commit node_modules: IMD refuses the whole attempt when one of them changed. Install what you need for your tests outside this repository, and check git status before you deliver.";
 const COVER = "cover.webp: a 1280x800 picture of the game in play, next to index.html, for the arcade's list of games.";
 
 /** What the visitor ticked under the game: play to earn, and what swaps do. The swaps fill the pot that pays the players, so they need play to earn. */
@@ -121,14 +123,15 @@ ${IDEA}
 ${idea}
 >>>
 How it works: many people play the same round together. They have two moves, left and right. The arcade that shows this game, Do It For IMD, counts the moves, runs the rules and sends the state of the round. The game draws the state and sends the player's moves. README.md explains each field, and arcade.js already does the talking.
-- Keep engine.js and arcade.js as they are, and use them: subscribe(fn) gives the state, move("left") and move("right") send a move, and swap() opens the arcade's swap window. Never count moves, time or winners in another way. Set the kind to "${rule.kind}" and the size to ${rule.size} in the settings at the top of index.html, and remove the other kinds from the page.${own ? OPEN[rule.kind as keyof typeof OPEN] + NOT_IN : ""}
+- Keep engine.js and arcade.js as they are, and use them: subscribe(fn) gives the state, move("left") and move("right") send a move, and swap() opens the arcade's swap window. Never count moves, time or winners in another way. Set the kind to "${rule.kind}" and the size to ${rule.size} in the settings at the top of index.html, delete choose there, and remove the other kinds from the page.${own ? OPEN[rule.kind as keyof typeof OPEN] + NOT_IN : ""}
 - Without the arcade around it, arcade.js runs a practice round with computer players, so you can play and test everything.
-- ${own ? 'Two big buttons for the two moves, and the left and right arrow keys, with words that fit the idea. When the idea has only one action, show one big button and let it send "left" and "right" in turn.' : "Two big buttons for the two moves, and the left and right arrow keys, with words that fit the world."} A button rests while state.ready is false. Every move is seen and heard at once, also the moves of other players in state.feed with their short names.
-${toy ? "- Show at all times how many people play, how many moves they made (state.moves), and what to do now." : "- Show at all times: how the round stands, the seconds left, the number of players, and what to do now. Then show clearly who won, and if this player won (state.youWon). Between two rounds the game shows that the next one comes."}
+- ${own ? 'Two big buttons for the two moves, and the left and right arrow keys, with words that fit the idea. When the idea has only one action, show one big button and let it send "left" and "right" in turn.' : "Two big buttons for the two moves, and the left and right arrow keys, with words that fit the world."} A button rests while state.ready is false. Every move is seen and heard at once, also the moves of other players in state.feed with their short names: a move is new when its at is greater than the last one, also when the same player does the same again. Names never cover each other.
+${toy ? "- Show at all times how many people play, how many moves they made (state.moves), and what to do now." : "- While a round runs, show how it stands, the seconds left, the number of players, and what to do now. Then show clearly who won, and if this player won (state.youWon). When state.won is last and only one player moved, nobody won, and everybody who watches reads that. Between two rounds the game shows that the next one comes."}
 - One small button "Swap" that calls swap(). It is hidden while state.arcade is false. The text next to it: "0.75% of each swap goes into ${toy ? "the players' pot" : "the prize pot"}." The game never says that a swap wins, earns or pays.
-- It works with keyboard, mouse and touch, from 360 px wide phones to large screens, inside a frame that fills the window. Sound effects made in code, with a mute button, and nothing plays before the first click.
+- It works with keyboard, mouse and touch, from 360 px wide phones to large screens, inside a frame that fills the window. The buttons and the clock are always in view, also in a low window of 580 x 360 px. Until the first state comes, the page says that it waits for the round. Without the arcade it says "Practice". Sound effects made in code, with a mute button, and nothing plays before the first click or key press.
 Rules: one static site with relative paths and no server. No contract, no wallet code, address fields, prices, ads, tracking or network requests. The arcade shows the token amounts, so the game does not. ${ORIGINAL}
-Keep the LICENSE file. Write a README.md for this game, and add ${COVER} Before you deliver, play the built game and fix what is broken.`;
+Keep the LICENSE file. ${NO_PACKAGES}
+Write a README.md for this game, and add ${COVER} Before you deliver, play the built game and fix what is broken.`;
   return { action: "job.open", input: {
     objective, ...TEMPLATE, ipfs: true, github: true, shape: "chain",
     steps: [{ skill: "build-website", objective: "Give the game its world, build it and play it." }, { skill: "site-content-check" }],
@@ -154,6 +157,7 @@ ${change}
 Keep everything the player does not mention. The game must still start, play and end as before.${part}
 Rules: one static site with relative paths and no server. ${money}: if the original has them, leave them out and keep the free mode. It runs inside a frame that fills the window. Everything new is original: no names, characters, art, music or levels of existing games, brands or people. Suitable for all ages.
 Give the remix its own name on the first screen, and write "Based on ${original}" under it in small letters. Add one line to README.md that names the original game and links its repository. If the repository has a LICENSE file, keep it and its copyright lines. If it has none, do not add one. Ship ${COVER}
+${NO_PACKAGES}
 Before you deliver, play the built game and fix what is broken.`;
   return { action: "job.open", input: {
     objective, ...source, ipfs: true, github: true, shape: "chain",
