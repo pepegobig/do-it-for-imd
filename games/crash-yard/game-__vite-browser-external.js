@@ -1,0 +1,1 @@
+import{t}from"./game.js";var e=t(((t,e)=>{e.exports={}}));export default e();

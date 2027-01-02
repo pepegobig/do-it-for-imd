@@ -13,6 +13,7 @@ Play every game in one place, remix the open-source ones, or describe your own g
 | `site/shared` | The list of games, and the messages that a wallet signs for an order (x402 over Permit2) |
 | `site/worker/own.ts`, `play/` | The Workers that show the games |
 | `storm-watch/` | Ghost Ships: Storm Watch, a 3D game in Three.js, with the finished build in `games/storm-watch` |
+| `crash-yard/` | Ragdoll: Crash Yard, a 3D game with physics (Three.js and Jolt), with the finished build in `games/crash-yard` |
 
 No game runs on the origin of the page that takes payments. Each kind of game has a host of its own, and a game that a visitor
 ordered can reach no other site, open no window and see no wallet.

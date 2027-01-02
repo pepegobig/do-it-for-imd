@@ -1,0 +1,3 @@
+// Copies the four levels of the first Ragdoll game (MIT, "Flopyard contributors") into src/levels.json. node tools/levels.mjs <its levels folder>
+import fs from "node:fs"; const dir = process.argv[2], out = ["first-shift", "main-street", "rush-order", "last-train"].map((n) => { const { format, blocks, ...l } = JSON.parse(fs.readFileSync(`${dir}/${n}.json`)); void format; void blocks; return l; });
+fs.writeFileSync("src/levels.json", "[\n" + out.map((l) => JSON.stringify(l)).join(",\n") + "\n]\n"); console.log(out.map((l) => `${l.name}: ${l.tasks.length} tasks, blocks kept: ${l.blocks?.length ?? 0}`).join("\n"));

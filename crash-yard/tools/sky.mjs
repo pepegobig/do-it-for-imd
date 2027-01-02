@@ -1,0 +1,3 @@
+// The two skies: the upper part of the CC0 panoramas, for the dome around the yard. node tools/sky.mjs <folder with the downloads>
+import path from "node:path"; import sharp from "sharp"; const from = process.argv[2], out = path.resolve("../games/crash-yard/assets");
+for (const [name, id] of [["day", "derelict_airfield_02"], ["evening", "zwartkops_straight_sunset"]]) { const i = await sharp(`${from}/${id}/sky.jpg`).resize(4096, 2048).extract({ left: 0, top: 0, width: 4096, height: 1152 }).webp({ quality: 72, effort: 6 }).toFile(`${out}/sky-${name}.webp`); console.log(name, Math.round(i.size / 1024), "KB"); }

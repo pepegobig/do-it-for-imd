@@ -111,6 +111,13 @@ const FIXED: Game[] = [
     art: "/art/pepes.webp", source: "https://github.com/pepegobig/pepes-armed-with-ai",
   },
   {
+    id: "crash-yard", kind: "ours", name: "Ragdoll: Crash Yard", line: "You are the new engineer at the crash test center. Grab, blow up and launch dummies that stand, stumble and fly like real bodies.",
+    controls: "W A S D and the mouse, 1 to 8 for the tools. Touch works too. Best on a computer.",
+    money: "Free to play. A coin pays 10 $DOITFORIMD and a task 50 from the pot, while it lasts.", earn: OWN_RULES["crash-yard"]!, closed: true,
+    by: "Made with GameBuilder and Claude. Its rules come from the Ragdoll game, which the IMD swarm built. Open source.",
+    art: "/art/crash-yard.webp", source: "https://github.com/pepegobig/do-it-for-imd/tree/main/crash-yard",
+  },
+  {
     id: "storm-watch", kind: "ours", name: "Ghost Ships: Storm Watch", line: "Keep the lighthouse burning in a 3D storm, and burn the ghost ships with your beam.",
     controls: "Point, drag or use the arrow keys to turn the light. Space sounds the horn. Best on a computer or a newer phone.",
     money: "Free to play. A coin pays 10 $DOITFORIMD and a task 50 from the pot, while it lasts.", earn: OWN_RULES["storm-watch"]!, closed: true,

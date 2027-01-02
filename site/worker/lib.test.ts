@@ -324,7 +324,7 @@ test("the home page has the most played games and the new ones, and every game i
   const made = { kind: "game" as const, source: null, cover: false }, jobs = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
   const games = withMade([{ ...made, job: jobs[0]!, name: "Newest", added: "2027-01-05" }, { ...made, job: jobs[1]!, name: "Payday", added: "2027-01-04", earn: { coin: 10, task: 0 } }, { ...made, job: FEATURED, name: "Ghost Ships", added: "2026-12-25" }]);
   const { fresh, top, all } = rowsOf(games, { "feed-squeek": 28, "wheel-run": 7, "pepes-armed": 15, "tiny-trap": 99 });
-  assert.deepEqual(fresh.slice(0, 4).map((g) => g.name), ["Newest", "Payday", "Ghost Ships: Storm Watch", "Ghost Ships"]);
+  assert.deepEqual(fresh.slice(0, 5).map((g) => g.name), ["Newest", "Payday", "Ragdoll: Crash Yard", "Ghost Ships: Storm Watch", "Ghost Ships"]);
   assert.equal(fresh.length, ROW);
   assert.deepEqual(top.map((g) => g.id), ["feed-squeek", "pepes-armed", "wheel-run"]); // only games that somebody played
   assert.equal(all.length, games.length); assert.deepEqual(new Set(all), new Set(games)); // every game once, also the ones in the rows
@@ -341,7 +341,7 @@ import { canEarn, FEATURED, hooked, remixable } from "../shared/catalog.ts";
 import { CODE } from "../shared/code.ts";
 test("a game can be remixed when we have its code on GitHub, and a remix names the original", () => {
   const open = CATALOG.filter(remixable);
-  assert.deepEqual(CATALOG.filter((g) => !remixable(g)).map((g) => g.id).sort(), ["computer-pepes", "crystal-caverns", "doom", "ember-clash", "ember-world", "hamster-rush", "pepe-run", "storm-watch"]);
+  assert.deepEqual(CATALOG.filter((g) => !remixable(g)).map((g) => g.id).sort(), ["computer-pepes", "crash-yard", "crystal-caverns", "doom", "ember-clash", "ember-world", "hamster-rush", "pepe-run", "storm-watch"]);
   const o = (remixOrder({ idea: "Give it a new look: a snowy night." }, "Frog Blast", { repoUrl: "x", baseCommit: "y" }).input as { objective: string }).objective;
   assert.match(o, /"Based on Frog Blast"/);
   assert.match(o, /If it has none, do not add one\./);

@@ -23,6 +23,8 @@ export const OWN_RULES: Record<string, Rule> = {
   "pepes-armed": { coin: 50, task: 250, says: "50 $DOITFORIMD for the terrace slice, 250 for the VIP slice or 1,000 for the golden slice" },
   // games/storm-watch: a coin is a doubloon in the beam. A task is a wave that nobody survives, a boat that comes home, or the whole night.
   "storm-watch": { coin: 10, task: 50 },
+  // games/crash-yard: a coin is a gold coin in the yard, at most twelve in a round. A task is one of the twenty tasks of a test day.
+  "crash-yard": { coin: 10, task: 50 },
 };
 
 /** The line in the order that says what the game pays. The order is public at IMD, and only our Worker writes this line, because a

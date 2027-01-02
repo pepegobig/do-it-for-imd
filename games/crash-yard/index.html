@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#14181a" />
+    <link rel="icon" href="data:," />
+    <title>Ragdoll: Crash Yard</title>
+    <meta name="description" content="You are the new engineer at the crash test center. Twenty tasks a day, eight tools, and dummies that stand, stumble and fly." />
+    <script type="module" crossorigin src="./game.js"></script>
+    <link rel="stylesheet" crossorigin href="./game.css">
+  </head>
+  <body data-screen="load">
+    <canvas id="yard" tabindex="-1" role="img" aria-label="The yard, seen through your eyes"></canvas>
+    <main id="home" inert>
+      <header><p class="over">Crash test center</p><h1>Ragdoll<span>Crash Yard</span></h1><p class="lead">You are the new engineer. Nobody here feels pain. Make them fly.</p></header>
+      <section aria-labelledby="days"><h2 id="days">Test days</h2><div id="levels" class="levels" role="radiogroup" aria-labelledby="days"></div><p id="h-error" class="error" role="alert"></p><button id="start" class="primary" type="button">Start the day</button></section>
+      <section class="free" aria-labelledby="fp"><h2 id="fp">Free play</h2><div class="picks"><label>Place<select id="h-map"><option value="arena">Test hall</option><option value="city">Test town</option></select></label><label>Light<select id="h-light"></select></label><label>Dummies<select id="h-mode"><option value="passive">Calm</option><option value="brawl">Brawling</option><option value="hostile">Hostile</option></select></label></div><button id="free" type="button">Play freely</button></section>
+      <section class="gorebox"><div class="row"><label for="h-gore">Gore</label><output id="h-gore-out" for="h-gore">Off</output></div><input id="h-gore" class="gore" type="range" min="0" max="2" step="1" value="0" /><div class="ticks" aria-hidden="true"><span>Off</span><span>Low</span><span>Full</span></div><p class="quiet">Off: torn dummies lose white foam. Low and Full add red paint.</p></section>
+      <footer class="quiet"><span class="keys"><kbd>WASD</kbd> walk <kbd>Mouse</kbd> look and use <kbd>F</kbd> fling <kbd>G</kbd> detonate <kbd>Space</kbd> jump <kbd>1</kbd>–<kbd>8</kbd> tools <kbd>Q</kbd> slow motion <kbd>Esc</kbd> menu</span><p>After the Ragdoll game that the IMD swarm made.</p></footer>
+    </main>
+    <div id="hud" hidden>
+      <section id="card" class="card" aria-label="Current task"><div class="row"><span id="t-no"></span><span id="t-time" class="num"></span></div><p id="t-text"></p><p id="t-hint" class="quiet"></p><div id="t-bar"><i></i></div><div id="t-pips" class="pips"></div></section>
+      <section id="tally" class="tally"><strong id="s-score" class="num">0</strong><span id="s-streak"></span><p><span id="s-coins" class="coins num">0</span><span id="s-miss" class="miss"></span></p></section>
+      <div class="corner"><button id="mute" class="icon" type="button" aria-pressed="false" aria-label="Sound"></button><button id="slowb" class="icon" type="button" aria-pressed="false" aria-label="Slow motion"></button><button id="menu-open" class="icon" type="button" aria-label="Menu"></button></div>
+      <p id="toast" role="status"></p><div id="stunts" aria-live="polite"></div>
+      <div id="cross" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><span id="range" class="num"></span></div><p id="relock" hidden>Click to look around</p>
+      <div class="health"><div class="row"><span>Health</span><span id="s-health" class="num">100</span></div><div id="h-bar"><i></i></div><p id="s-mood"></p></div>
+      <div id="tools" role="toolbar" aria-label="Tools"></div>
+      <div id="stick" aria-hidden="true"><div id="knob"></div></div><div class="pads"><button id="b-jump" type="button">Jump</button><button id="b-fling" type="button">Fling</button><button id="b-fire" class="fire" type="button">Use</button></div>
+    </div>
+    <dialog id="menu" aria-labelledby="m-title"><h2 id="m-title">Paused</h2><div class="stack"><button id="resume" class="primary" type="button">Go on</button><button id="restart" type="button">Restart</button><button id="leave" type="button">Leave</button></div>
+      <div class="row"><label for="gore">Gore</label><output id="gore-out" for="gore">Off</output></div><input id="gore" class="gore" type="range" min="0" max="2" step="1" value="0" /><div class="ticks" aria-hidden="true"><span>Off</span><span>Low</span><span>Full</span></div>
+      <label class="switch"><input id="slow" type="checkbox" />Slow motion<small>The clock of a task runs on</small></label><div class="row"><label for="sense">Mouse speed</label></div><input id="sense" type="range" min="0.4" max="2" step="0.1" value="1" />
+      <div id="m-free"><div class="picks"><label>Place<select id="map"><option value="arena">Test hall</option><option value="city">Test town</option></select></label><label>Light<select id="light"></select></label><label>Dummies<select id="mode"><option value="passive">Calm</option><option value="brawl">Brawling</option><option value="hostile">Hostile</option></select></label></div><div class="stack two"><button id="spawn5" type="button">Spawn 5</button><button id="clear" type="button">Clear the yard</button></div></div><p id="m-note" class="quiet">Place and mood belong to the test day. Free play has them all.</p></dialog>
+    <dialog id="end" aria-labelledby="e-title"><p id="e-over" class="over"></p><h2 id="e-title"></h2><p id="e-why" class="lead"></p><dl><div><dt>Score</dt><dd id="e-score" class="num"></dd></div><div><dt>Best</dt><dd id="e-best" class="num"></dd></div><div><dt>Tasks</dt><dd id="e-done" class="num"></dd></div><div><dt>Coins</dt><dd id="e-coins" class="num"></dd></div></dl><ul id="e-facts"></ul><div class="stack"><button id="again" class="primary" type="button">Play again</button><button id="next" type="button">Next day</button><button id="home-b" type="button">Test center</button></div></dialog>
+    <div id="veil"><p id="loading" role="status">Opening the gates</p><div class="bar"><i id="progress"></i></div></div>
+  </body>
+</html>

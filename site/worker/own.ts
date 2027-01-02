@@ -9,7 +9,7 @@ import { framePolicy, upstreamUrl } from "./lib.ts";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 /** Games in ../../games. They need nothing but their own files. */
-const HERE = ["pepes-armed", "storm-watch", "fidget"]; // fidget: the workshop where every fidget of a visitor starts. /make shows its example
+const HERE = ["pepes-armed", "storm-watch", "crash-yard", "fidget"]; // fidget: the workshop where every fidget of a visitor starts. /make shows its example
 const ALONE = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 /** The workshop reads a description of its own. */
 const WORKSHOP = ALONE.replace("connect-src 'none'", "connect-src 'self'");
@@ -27,7 +27,7 @@ export default {
       const r = await env.ASSETS.fetch(new Request(url.origin + url.pathname.slice(2), { method: request.method }));
       if (r.status !== 200) return text("Not found", 404);
       const headers = new Headers(r.headers);
-      headers.set("content-security-policy", framePolicy(game === "storm-watch" ? MODELS : game === "fidget" ? WORKSHOP : ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
+      headers.set("content-security-policy", framePolicy(game === "storm-watch" || game === "crash-yard" ? MODELS : game === "fidget" ? WORKSHOP : ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
       headers.set("cache-control", `public, max-age=${url.pathname.includes("/assets/") ? 604800 : 120}`); // models and pictures keep their names, so a changed one needs a new name
       return new Response(r.body, { status: 200, headers });
     }

@@ -1,0 +1,22 @@
+// Loads the models and hands out copies. Every copy of a model is drawn at once.
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"; import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js"; import { lit } from "./stage.ts"; import type { Thing } from "./places.ts"; import { canvas } from "./paint.ts";
+export interface Piece { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }
+export class Models {
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); private kept = new Map<string, Piece[]>(); private base: string;
+  constructor(base: string) { this.base = base; }
+  /** Plain arrays in the size of the model, because its packed numbers and node matrices get in the way of copies. */
+  static plain(mesh: THREE.Mesh): THREE.BufferGeometry { const g = new THREE.BufferGeometry(), from = mesh.geometry; for (const k of ["position", "normal", "uv", "color"]) { const a = from.attributes[k]; if (!a) continue; const n = a.itemSize, out = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) out[i * n + j] = a.getComponent(i, j); g.setAttribute(k, new THREE.BufferAttribute(out, n)); } g.setIndex(from.index); mesh.updateWorldMatrix(true, false); g.applyMatrix4(mesh.matrixWorld); return g; }
+  async get(...names: string[]): Promise<void> { await Promise.all(names.map(async (n) => { if (this.kept.has(n)) return; const s = (await this.loader.loadAsync(`${this.base}${n}.glb`)).scene, out: Piece[] = []; s.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const mat = m.material as THREE.MeshStandardMaterial; if (mat.map) mat.map.anisotropy = 4; out.push({ geometry: Models.plain(m), material: lit(mat, false) }); }); this.kept.set(n, out); })); }
+  async scene(n: string): Promise<THREE.Group> { return (await this.loader.loadAsync(`${this.base}${n}.glb`)).scene as THREE.Group; }
+  pieces(n: string): Piece[] { return this.kept.get(n) ?? []; }
+  put(n: string, p: Piece[]): void { this.kept.set(n, p); }
+  copies(n: string, l: Thing[]): THREE.InstancedMesh[] {
+    if (n === "board_tree") this.trees(); const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), c = new THREE.Color(); return this.pieces(n).map((p) => { const o = new THREE.InstancedMesh(p.geometry, p.material, l.length); o.userData["shared"] = true; l.forEach((t, i) => { e.set(0, t.yaw, 0); m.compose(new THREE.Vector3(t.x, t.y, t.z), q.setFromEuler(e), new THREE.Vector3().setScalar(t.size ?? 1)); o.setMatrixAt(i, m); if (t.tint) o.setColorAt(i, c.setRGB(...t.tint)); }); o.computeBoundingSphere(); return o; });
+  }
+  /** A tree for a test town: two painted boards, put together crosswise. */
+  private trees(): void {
+    if (this.kept.has("board_tree")) return; const s = new THREE.Shape(); s.moveTo(-0.16, 0); s.lineTo(-0.11, 1.2); for (let i = 0; i <= 26; i++) { const a = -2.05 + (i / 26) * -5.4 + 0.35, r = 1.02 + Math.sin(i * 2.4) * 0.085 + Math.sin(i * 1.1) * 0.06; s.lineTo(Math.cos(a) * r * 0.98, 2.15 + Math.sin(a) * r * 1.12); } s.lineTo(0.11, 1.2); s.lineTo(0.16, 0); const one = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015), uv = one.attributes["uv"]!; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.4 + 0.5, uv.getY(i) / 3.4);
+    const t = canvas(384, 544, (c, w, h) => { const Y = (y: number): number => h - (y / 3.4) * h; c.fillStyle = "#a8814e"; c.fillRect(0, 0, w, h); c.fillStyle = "#3f7a3a"; c.fillRect(0, 0, w, Y(1.16)); for (let i = 0; i < 150; i++) { const x = (Math.sin(i * 12.9) * 0.5 + 0.5) * w, y = (Math.sin(i * 7.3) * 0.5 + 0.5) * Y(1.2); c.fillStyle = ["#4f8f45", "#35692f", "#63a354", "#2f5e2c"][i % 4]!; c.globalAlpha = 0.8; c.beginPath(); c.arc(x, y, 8 + (i % 5) * 5, 0, Math.PI, true); c.fill(); } c.globalAlpha = 1; c.fillStyle = "#6d4a2c"; c.fillRect(w / 2 - 28, Y(1.2), 56, h); c.strokeStyle = "#54371f"; c.lineWidth = 3; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(w / 2 - 20 + i * 10, Y(1.2)); c.lineTo(w / 2 - 24 + i * 12, h); c.stroke(); } c.globalAlpha = 0.1; c.strokeStyle = "#2a1c0e"; for (let y = 0; y < h; y += 5) { c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(w * 0.3, y + 5, w * 0.6, y - 5, w, y + 2); c.stroke(); } });
+    const mat = lit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }), false); this.kept.set("board_tree", [{ geometry: one, material: mat }, { geometry: one.clone().rotateY(Math.PI / 2), material: mat }]);
+  }
+}
