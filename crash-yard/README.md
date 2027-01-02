@@ -47,7 +47,13 @@ The finished game is a folder of plain files: `../games/crash-yard`. It loads no
 | `tools/sky.mjs ph` | The two skies |
 | `tools/dummy.mjs` | The dummy, sculpted from shapes in code. It uses `../site/tools/shapes.mjs` |
 | `tools/bake.mjs ph` | The light of each place: a small path tracer. Run it after every change to `src/places.ts` or `src/skins.ts` |
+| `tools/mirror.mjs <Chrome>` | What shiny things reflect, taken from the built game in a browser. Run it after a new bake, then build again |
 | `tools/levels.mjs` | Copies the four levels of the first game |
+
+The start must stay gentle. `Stage.warm` draws every kind of thing once, one after the other, because a first picture that needs all shaders at once freezes the browser. Keep these rules:
+
+- No glass with `transmission` in a model: three.js then draws the whole scene twice in every frame (`src/models.ts` replaces it).
+- No new kind of material after `warm`, and no change of the edge smoothing while the game runs.
 
 Browsers keep the files in `assets/` for a week, so a changed file needs a new name once the game is public.
 

@@ -16,6 +16,9 @@ const WORKSHOP = ALONE.replace("connect-src 'none'", "connect-src 'self'");
 /** A 3D game also loads its own models, and unpacks them with WebAssembly. */
 const MODELS = ALONE.replace("script-src 'self' 'unsafe-inline'", "script-src 'self' 'wasm-unsafe-eval'").replace("img-src 'self' data:", "img-src 'self' data: blob:").replace("connect-src 'none'", "connect-src 'self' blob:");
 
+/** A process of its own. Without it a game shares one with the page around it, because both hosts belong to one site, and a busy game freezes the page. */
+const OWN: [string, string] = ["origin-agent-cluster", "?1"];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url), game = url.pathname.split("/")[2] ?? "";
@@ -28,6 +31,7 @@ export default {
       if (r.status !== 200) return text("Not found", 404);
       const headers = new Headers(r.headers);
       headers.set("content-security-policy", framePolicy(game === "storm-watch" || game === "crash-yard" ? MODELS : game === "fidget" ? WORKSHOP : ALONE)); headers.set("x-content-type-options", "nosniff"); headers.set("referrer-policy", "no-referrer");
+      headers.set(...OWN);
       headers.set("cache-control", `public, max-age=${url.pathname.includes("/assets/") ? 604800 : 120}`); // models and pictures keep their names, so a changed one needs a new name
       return new Response(r.body, { status: 200, headers });
     }
@@ -47,6 +51,7 @@ export default {
     headers.set("content-security-policy", framePolicy(r.headers.get("content-security-policy")));
     headers.set("x-content-type-options", "nosniff");
     headers.set("referrer-policy", "no-referrer");
+    headers.set(...OWN);
     headers.set("cache-control", "public, max-age=120");
     const page = WALLET_RULES[game] && request.method === "GET" && r.status === 200 && (headers.get("content-type") ?? "").includes("text/html");
     if (page) headers.delete("content-length");

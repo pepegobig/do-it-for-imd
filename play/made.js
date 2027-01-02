@@ -52,7 +52,7 @@ export default {
     const game = await find(id);
     if (!game) return text("This game is not ready yet.", 404);
     const send = (body, type, age = 300) => new Response(body, { headers: {
-      "content-type": type, "content-security-policy": POLICY, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": `public, max-age=${age}`,
+      "content-type": type, "content-security-policy": POLICY, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "origin-agent-cluster": "?1" /* a process of its own, so a busy game never freezes the arcade */, "cache-control": `public, max-age=${age}`,
     } });
     const file = /^\/levels\/([a-z0-9-]+)\.(json|js)$/.exec(m[2]), levels = file || /^\/(?:index\.html)?$/.test(m[2]) ? await levelsOf(env, id) : [];
     const level = file && levels.find((l) => l.id === file[1] && l.ext === file[2]);

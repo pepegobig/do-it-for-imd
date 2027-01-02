@@ -14,7 +14,7 @@ async function live(request, url, id, path) {
   const range = request.headers.get("range");
   const r = await fetch(new URL(LIVE.get(id).source).origin + path + url.search, { method: request.method, headers: range ? { range } : {}, redirect: "manual", cf: { cacheTtl: 300, cacheEverything: true } });
   if (r.status !== 200 && r.status !== 206) return text("This game does not answer right now.", r.status >= 500 ? 502 : 404);
-  const headers = new Headers({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "public, max-age=300" });
+  const headers = new Headers({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "origin-agent-cluster": "?1", "cache-control": "public, max-age=300" });
   for (const h of ["content-type", "content-range", "accept-ranges", "etag"]) if (r.headers.has(h)) headers.set(h, r.headers.get(h));
   const rules = (r.headers.get("content-security-policy") ?? "").split(";").map((d) => d.trim()).filter((d) => d && !/^frame-ancestors\b/i.test(d));
   headers.set("content-security-policy", [...rules, FRAMES].join("; "));
